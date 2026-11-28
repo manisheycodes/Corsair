@@ -81,9 +81,11 @@ def refresh_status() -> dict:
 async def research_lifespan(app):
     from .research_store import initialize
     from .research_seeds import seed_cases
+    from .agent_store import initialize as agents_initialize
 
     initialize()
     seed_cases()
+    agents_initialize()
     stopped = threading.Event()
 
     def refresh_loop():
