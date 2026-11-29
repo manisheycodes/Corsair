@@ -83,11 +83,13 @@ async def research_lifespan(app):
     from .research_seeds import seed_cases
     from .agent_store import initialize as agents_initialize
     from .exp_store import initialize as experiments_initialize
+    from .stream_store import initialize as streams_initialize
 
     initialize()
     seed_cases()
     agents_initialize()
     experiments_initialize()
+    streams_initialize()
     stopped = threading.Event()
 
     def refresh_loop():
