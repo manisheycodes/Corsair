@@ -7,13 +7,15 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from . import db
 from .research_api import router as research_router
 from .agents_api import router as agents_router
 from .experiments_api import router as experiments_router
 from .streams_api import router as streams_router
+from .reports_api import router as reports_router
 from .research_refresh import research_lifespan
 from .codex_agent import CodexInvocationError, CodexUnavailableError, ask_codex, codex_status, project_context
 from .config import API_KEY, ARTIFACT_DIR, CORS_ORIGINS, DATA_DIR, ENVIRONMENT, MAX_UPLOAD_BYTES, TEMPLATE_DIR, UPLOAD_DIR
@@ -45,6 +47,18 @@ app.include_router(research_router, dependencies=[Depends(require_api_key)])
 app.include_router(agents_router, dependencies=[Depends(require_api_key)])
 app.include_router(experiments_router, dependencies=[Depends(require_api_key)])
 app.include_router(streams_router, dependencies=[Depends(require_api_key)])
+app.include_router(reports_router, dependencies=[Depends(require_api_key)])
+
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+
+
+@app.get("/")
+def _root():
+    return RedirectResponse("/app/")
+
+
+if FRONTEND_DIR.exists():
+    app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="app")
 
 
 def project_or_404(project_id: str):
