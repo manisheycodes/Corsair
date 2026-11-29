@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Corsair</title>
+  <link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo">⛵</span> Corsair</div>
+    <div class="tag">situation → cited research → plan → data → training → stream → report</div>
+    <div class="conn"><span id="dot" class="dot off"></span><span id="connlbl">not connected</span></div>
+  </header>
+
+  <main>
+    <!-- SETUP / FIRST RUN -->
+    <section class="card" id="setup">
+      <h2>1 · Connect</h2>
+      <p class="muted">First run? Start the backend, then point Corsair at it. Everything stays on your machine.</p>
+      <div class="row">
+        <label>API base <input id="base" value="http://127.0.0.1:8000" spellcheck="false"/></label>
+        <label>API key <input id="key" type="password" placeholder="X-API-Key" spellcheck="false"/></label>
+        <button id="connect">Connect</button>
+      </div>
+      <div id="setupmsg" class="msg"></div>
+      <details class="help"><summary>How do I start the backend?</summary>
+        <pre>cd backend
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload</pre>
+        <p class="muted">Then open <code>/app/</code> on the same host. Your key is the one set in <code>AUTOBUILD_API_KEY</code>.</p>
+      </details>
+    </section>
+
+    <div id="flow" class="hidden">
+
+      <!-- SITUATION -->
+      <section class="card step" id="s-situation">
+        <h2>2 · Describe a situation</h2>
+        <p class="muted">No dataset required. Corsair retrieves cited evidence, then plans.</p>
+        <textarea id="situation" rows="3" placeholder="e.g. Predict which customers will churn next month so we can intervene."></textarea>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="hasdata"/> I already have a dataset</label>
+          <label class="chk"><input type="checkbox" id="online"/> allow online discovery</label>
+          <button id="investigate">Investigate</button>
+        </div>
+        <div id="out-plan" class="out"></div>
+      </section>
+
+      <!-- DATA + TRAIN -->
+      <section class="card step locked" id="s-train">
+        <h2>3 · Data &amp; training</h2>
+        <p class="muted">Generate a seeded synthetic dataset from the plan and train it in isolation — reproducible, budgeted, logged.</p>
+        <div class="row">
+          <label>modality
+            <select id="modality"><option value="ml">ML (AutoML search)</option><option value="dl">DL (MLP)</option></select>
+          </label>
+          <label>seed <input id="seed" type="number" value="42" class="num"/></label>
+          <label>rows <input id="rows" type="number" value="300" class="num"/></label>
+          <button id="train">Generate &amp; train</button>
+        </div>
+        <div id="out-train" class="out"></div>
+      </section>
+
+      <!-- REFINE -->
+      <section class="card step locked" id="s-refine">
+        <h2>4 · Bounded refinement</h2>
+        <p class="muted">Reserve an untouched eval split, try declared strategies, keep the best — every attempt logged, stop by budget / attempts / no-improvement.</p>
+        <button id="refine">Refine</button>
+        <div id="out-refine" class="out"></div>
+      </section>
+
+      <!-- STREAM -->
+      <section class="card step locked" id="s-stream">
+        <h2>5 · Stream simulation</h2>
+        <p class="muted">Replay the best model through an imperfect stream. Inference only; scored only when labels arrive.</p>
+        <div class="row">
+          <label>scenario
+            <select id="scenario">
+              <option value="harsh">harsh (all four)</option>
+              <option value="drifting">drifting</option>
+              <option value="noisy">noisy + missing</option>
+              <option value="delayed">delayed labels</option>
+              <option value="clean">clean</option>
+            </select>
+          </label>
+          <button id="stream">Run stream</button>
+        </div>
+        <div id="out-stream" class="out"></div>
+      </section>
+
+      <!-- REPORT -->
+      <section class="card step locked" id="s-report">
+        <h2>6 · Cited report</h2>
+        <p class="muted">One bundle: research, data, training, refinement, stream — with sources. Export it.</p>
+        <div class="row">
+          <button id="report">Build report</button>
+          <button id="dl-md" class="ghost" disabled>Download .md</button>
+          <button id="dl-json" class="ghost" disabled>Download .json</button>
+        </div>
+        <div id="out-report" class="out"></div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer>Corsair · a local autonomous ML/DL research application · runs offline</footer>
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

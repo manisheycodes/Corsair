@@ -1,0 +1,212 @@
+"use strict";
+
+// ---- tiny helpers ----
+const $ = (id) => document.getElementById(id);
+const el = (html) => { const d = document.createElement("div"); d.innerHTML = html; return d; };
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+const S = { inv: null, exp: null, refine: null, stream: null, report: null };
+
+function base() { return $("base").value.replace(/\/+$/, ""); }
+function key() { return $("key").value.trim(); }
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), 4200);
+}
+
+async function api(path, body, method) {
+  const r = await fetch(base() + path, {
+    method: method || (body ? "POST" : "GET"),
+    headers: { "Content-Type": "application/json", "X-API-Key": key() },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const txt = await r.text();
+  let data = null; try { data = txt ? JSON.parse(txt) : null; } catch { data = txt; }
+  if (!r.ok) {
+    const detail = (data && data.detail) ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : r.status;
+    throw new Error(detail);
+  }
+  return data;
+}
+
+async function run(btn, fn) {
+  btn.classList.add("busy"); btn.disabled = true;
+  try { await fn(); }
+  catch (e) { toast(e.message || "Request failed"); }
+  finally { btn.classList.remove("busy"); btn.disabled = false; }
+}
+
+function unlock(id) { const s = $(id); s.classList.remove("locked"); s.scrollIntoView({ behavior: "smooth", block: "center" }); }
+
+// minimal markdown -> html for report bodies
+function md(src) {
+  const inline = (s) => esc(s)
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const out = []; let list = false;
+  for (const raw of src.split("\n")) {
+    const line = raw.trimEnd();
+    if (line.startsWith("- ")) { if (!list) { out.push("<ul class='clean'>"); list = true; } out.push("<li>" + inline(line.slice(2)) + "</li>"); continue; }
+    if (list) { out.push("</ul>"); list = false; }
+    if (!line) continue;
+    if (line.startsWith("> ")) out.push("<blockquote>" + inline(line.slice(2)) + "</blockquote>");
+    else out.push("<p>" + inline(line) + "</p>");
+  }
+  if (list) out.push("</ul>");
+  return out.join("");
+}
+
+// ---- 1. connect ----
+$("connect").addEventListener("click", () => run($("connect"), async () => {
+  const msg = $("setupmsg"); msg.className = "msg"; msg.textContent = "Checking…";
+  const h = await fetch(base() + "/health").then(r => r.json());
+  await api("/experiments?limit=1");            // verifies the key
+  $("dot").className = "dot ok"; $("connlbl").textContent = "connected · " + (h.environment || "ok");
+  msg.className = "msg ok"; msg.textContent = "Connected. Describe a situation below.";
+  $("flow").classList.remove("hidden");
+  $("s-situation").classList.remove("locked");
+  $("s-situation").scrollIntoView({ behavior: "smooth", block: "center" });
+}));
+
+// ---- 2. investigate ----
+$("investigate").addEventListener("click", () => run($("investigate"), async () => {
+  const situation = $("situation").value.trim();
+  if (situation.length < 10) return toast("Describe the situation in a sentence or two.");
+  const inv = await api("/research/investigate", {
+    situation, has_dataset: $("hasdata").checked, allow_online: $("online").checked,
+  });
+  S.inv = inv; renderPlan(inv); unlock("s-train");
+}));
+
+function renderPlan(inv) {
+  const a = inv.analysis, p = inv.plan, f = inv.findings;
+  let h = `<h4>Goal</h4><p>${esc(a.goal)}</p>`;
+  h += `<h4>Compatible tasks</h4><div class="chips">` + p.candidate_tasks.map(t => `<span class="chip">${esc(t.task_type)}</span>`).join("") + `</div>`;
+  h += `<h4>Assumptions</h4><ul class="clean">` + p.assumptions.map(x => `<li>${esc(x.text)} <span class="muted">(${esc(x.basis)})</span></li>`).join("") + `</ul>`;
+  h += `<h4>Open unknowns</h4><ul class="clean">` + p.unknowns.map(u => `<li>${esc(u)}</li>`).join("") + `</ul>`;
+  if (f.evidence && f.evidence.length) {
+    h += `<h4>Cited evidence</h4>` + f.evidence.map(c =>
+      `<div class="cite">• <a href="${esc(c.source_url)}" target="_blank" rel="noopener">${esc(c.title)}</a> <span class="muted">${esc(c.note || "")}</span></div>`).join("");
+  }
+  h += `<h4>Decision log</h4><ul class="clean">` + f.decisions.map(d => `<li><b>${esc(d.step)}</b> — ${esc(d.detail)}</li>`).join("") + `</ul>`;
+  $("out-plan").innerHTML = h;
+}
+
+// ---- 3. data + train ----
+$("train").addEventListener("click", () => run($("train"), async () => {
+  if (!S.inv) return toast("Investigate a situation first.");
+  const exp = await api("/experiments/from-investigation/" + S.inv.id, {
+    modality: $("modality").value, seed: +$("seed").value, rows: +$("rows").value,
+  });
+  S.exp = exp;
+  let ds = null; try { ds = await api("/experiments/datasets/" + exp.dataset_id); } catch { }
+  renderTrain(exp, ds);
+  if (exp.task_type === "clustering") toast("Trained a clustering model — refinement & streaming need labels, so steps 4–5 are skipped.");
+  else { unlock("s-refine"); }
+  unlock("s-report");
+}));
+
+function renderTrain(e, ds) {
+  const okc = e.status === "completed" ? "good" : (e.status === "failed" ? "bad" : "warn");
+  let h = `<div class="kv"><span class="pill ${okc}"><b>${esc(e.status)}</b></span>`;
+  h += `<span class="pill">task <b>${esc(e.task_type)}</b></span>`;
+  h += `<span class="pill">modality <b>${esc(e.modality)}</b></span>`;
+  h += `<span class="pill">seed <b>${e.seed}</b></span>`;
+  h += `<span class="pill">data version <b>${esc(e.data_version)}</b></span>`;
+  h += `<span class="pill">budget <b>${e.budget.timeout_s}s</b></span></div>`;
+  const board = (e.metrics && e.metrics.leaderboard) || [];
+  if (board.length) {
+    h += `<h4>Leaderboard</h4><table><tr><th>model</th><th>metric</th><th>score</th></tr>` +
+      board.slice(0, 8).map(r => `<tr><td>${esc(r.model)}</td><td>${esc(r.metric || "")}</td><td>${esc(r.score)}</td></tr>`).join("") + `</table>`;
+  }
+  if (ds && ds.assumptions && ds.assumptions.length) {
+    h += `<h4>Data (${esc(ds.kind)}) — provenance</h4><div class="kv"><span class="pill">source <b>${esc(ds.provenance.source)}</b></span><span class="pill">license <b>${esc(ds.provenance.license)}</b></span></div>`;
+    h += `<ul class="clean">` + ds.assumptions.map(a => `<li>${esc(a)}</li>`).join("") + `</ul>`;
+  }
+  if (e.logs && e.logs.length) h += `<h4>Run logs</h4><div class="logbox">${esc(e.logs.join("\n"))}</div>`;
+  if (e.reason) h += `<p class="muted">${esc(e.reason)}</p>`;
+  $("out-train").innerHTML = h;
+}
+
+// ---- 4. refine ----
+$("refine").addEventListener("click", () => run($("refine"), async () => {
+  if (!S.exp) return toast("Train a model first.");
+  const ref = await api("/streams/refine", {
+    dataset_id: S.exp.dataset_id, task_type: S.exp.task_type, target: "target", seed: +$("seed").value,
+  });
+  S.refine = ref; renderRefine(ref); unlock("s-stream");
+}));
+
+function renderRefine(r) {
+  let h = `<div class="kv"><span class="pill">metric <b>${esc(r.metric_name)}</b></span>`;
+  h += `<span class="pill good">best attempt <b>${r.best_attempt}</b> = ${esc(r.best_metric)}</span>`;
+  h += `<span class="pill warn">stop: <b>${esc(r.stop_reason)}</b></span>`;
+  h += `<span class="pill">reserved eval <b>${esc(r.eval_version)}</b></span></div>`;
+  h += `<h4>Attempts (all logged)</h4><table><tr><th>#</th><th>strategy</th><th>modality</th><th>status</th><th>${esc(r.metric_name)}</th><th>kept</th></tr>` +
+    r.attempts.map(a => `<tr class="${a.kept ? "kept" : ""}"><td>${a.index}</td><td>${esc(a.strategy)}</td><td>${esc(a.modality)}</td>` +
+      `<td class="${a.status === "completed" ? "ok" : "bad"}">${esc(a.status)}${a.reason ? " · " + esc(a.reason) : ""}</td>` +
+      `<td>${a.metric_value == null ? "—" : esc(a.metric_value)}</td><td>${a.kept ? "✓" : ""}</td></tr>`).join("") + `</table>`;
+  $("out-refine").innerHTML = h;
+}
+
+// ---- 5. stream ----
+$("stream").addEventListener("click", () => run($("stream"), async () => {
+  if (!S.refine) return toast("Refine first.");
+  const st = await api("/streams/run", {
+    refine_id: S.refine.id, task_type: S.exp.task_type, target: "target",
+    scenario_name: $("scenario").value, seed: +$("seed").value,
+  });
+  S.stream = st; renderStream(st);
+}));
+
+function renderStream(s) {
+  const sc = s.scenario;
+  let h = `<div class="kv"><span class="pill good">mode <b>${esc(s.mode)}</b></span>`;
+  h += `<span class="pill ${s.held_out ? "good" : "warn"}">held out <b>${s.held_out}</b></span>`;
+  h += `<span class="pill">${esc(s.metric_name)} <b>${esc(s.metric_value)}</b></span></div>`;
+  h += `<div class="kv"><span class="pill">events <b>${s.n_events}</b></span><span class="pill good">scored <b>${s.n_scored}</b></span>`;
+  h += `<span class="pill warn">pending labels <b>${s.n_pending_labels}</b></span><span class="pill">imputed cells <b>${s.n_missing_cells}</b></span>`;
+  h += `<span class="pill ${s.n_failures ? "bad" : ""}">failures <b>${s.n_failures}</b></span></div>`;
+  h += `<h4>Scenario</h4><div class="kv"><span class="pill">missingness <b>${sc.missingness}</b></span><span class="pill">noise <b>${sc.noise}</b></span><span class="pill">label delay <b>${sc.label_delay}</b></span><span class="pill">drift <b>${sc.drift}</b></span></div>`;
+  if (s.windows && s.windows.length) {
+    const vals = s.windows.map(w => w.accuracy != null ? w.accuracy : w.mae);
+    const max = Math.max(...vals, 0.0001);
+    h += `<h4>Windowed ${esc(s.metric_name)}</h4><div class="spark">` + vals.map(v => `<span style="height:${Math.max(6, (v / max) * 100)}%" title="${v}"></span>`).join("") + `</div>`;
+  }
+  if (s.notes) h += s.notes.map(n => `<blockquote>${esc(n)}</blockquote>`).join("");
+  $("out-stream").innerHTML = h;
+}
+
+// ---- 6. report ----
+$("report").addEventListener("click", () => run($("report"), async () => {
+  const body = {};
+  if (S.inv) body.investigation_id = S.inv.id;
+  if (S.exp) body.experiment_id = S.exp.id;
+  if (S.refine) body.refine_id = S.refine.id;
+  if (S.stream) body.stream_id = S.stream.id;
+  if (!Object.keys(body).length) return toast("Run at least one step first.");
+  const b = await api("/reports", body);
+  S.report = b; renderReport(b);
+  $("dl-md").disabled = false; $("dl-json").disabled = false;
+}));
+
+function renderReport(b) {
+  let h = `<div class="report"><h3>${esc(b.title)}</h3>`;
+  for (const sec of b.sections) h += `<h3>${esc(sec.title)}</h3>` + md(sec.body);
+  if (b.sources && b.sources.length) {
+    h += `<h4>Sources</h4>` + b.sources.map(s => `<div class="cite">• <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a></div>`).join("");
+  }
+  h += `</div>`;
+  $("out-report").innerHTML = h;
+}
+
+function download(name, text, type) {
+  const blob = new Blob([text], { type });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("dl-md").addEventListener("click", () => { if (S.report) download(`corsair-report-${S.report.id}.md`, S.report.markdown, "text/markdown"); });
+$("dl-json").addEventListener("click", () => { if (S.report) download(`corsair-report-${S.report.id}.json`, JSON.stringify(S.report, null, 2), "application/json"); });
