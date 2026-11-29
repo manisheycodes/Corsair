@@ -67,6 +67,38 @@ def providers_status():
     return providers.status()
 
 
+@app.get("/trace", dependencies=[Depends(require_api_key)])
+def get_trace(limit: int = 50):
+    from . import trace
+    return trace.recent(limit)
+
+
+@app.post("/trace/clear", dependencies=[Depends(require_api_key)])
+def clear_trace():
+    from . import trace
+    trace.clear()
+    return {"cleared": True}
+
+
+@app.get("/llm/settings", dependencies=[Depends(require_api_key)])
+def get_llm_settings():
+    from . import settings
+    return settings.snapshot()
+
+
+@app.post("/llm/settings", dependencies=[Depends(require_api_key)])
+def set_llm_settings(provider: str | None = None, model: str | None = None):
+    from . import settings
+    try:
+        if provider:
+            settings.set_provider(provider)
+        if model:
+            settings.set_model(settings.provider(), model)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return settings.snapshot()
+
+
 def project_or_404(project_id: str):
     row = db.fetch_one("SELECT * FROM projects WHERE id = ?", (project_id,))
     if not row:

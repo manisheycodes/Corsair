@@ -33,6 +33,23 @@
 
     <div id="flow" class="hidden">
 
+      <!-- ACTIVITY -->
+      <section class="card" id="s-activity">
+        <div class="act-head"><h2>Activity</h2><span class="muted" id="act-sub">live · external calls appear here</span><button id="act-clear" class="ghost small">clear</button></div>
+        <div id="act-list" class="act-list"><div class="muted">No external calls yet. LLM, web search, page fetches and embeddings show here as they happen.</div></div>
+      </section>
+
+      <!-- LLM SETTINGS -->
+      <section class="card" id="s-llm">
+        <div class="act-head"><h2>LLM</h2><span class="muted">switch provider &amp; model live · keys stay in .env</span></div>
+        <div class="row">
+          <label>provider <select id="llm-provider"></select></label>
+          <label>model <input id="llm-model" spellcheck="false" style="min-width:260px"/></label>
+          <button id="llm-apply">Apply</button>
+        </div>
+        <div id="llm-status" class="msg"></div>
+      </section>
+
       <!-- SITUATION -->
       <section class="card step" id="s-situation">
         <h2>2 · Describe a situation</h2>

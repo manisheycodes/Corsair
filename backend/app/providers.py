@@ -4,27 +4,47 @@ Three optional integrations live behind one check each: an OpenAI-compatible LLM
 (OpenRouter, Groq, OpenAI, ...), Tavily web search, and local sentence-transformer
 embeddings. Every heavy import is deferred, and every `*_ready()` returns False
 when the key or library is missing — so callers fall back to Corsair's offline
-behavior and nothing here is required to run the app.
+behavior and nothing here is required to run the app. Every outbound call is
+recorded in the activity log so it is visible.
 """
 from __future__ import annotations
+
+import time
+from urllib.parse import urlsplit
 
 from . import config
 
 
-# ---- LLM (OpenAI-compatible endpoint) ----
+def _host(url: str) -> str:
+    return urlsplit(url).netloc or url
+
+
+# ---- LLM (OpenAI-compatible endpoint; provider/model chosen at runtime) ----
 def llm_ready() -> bool:
-    return bool(config.LLM_API_KEY)
+    from . import settings
+    return bool(settings.api_key())
 
 
 def llm_complete(system: str, user: str, max_tokens: int = 2000, temperature: float = 0.2) -> str:
-    from openai import OpenAI
-    client = OpenAI(api_key=config.LLM_API_KEY, base_url=config.LLM_BASE_URL)
-    reply = client.chat.completions.create(
-        model=config.LLM_MODEL,
-        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-        temperature=temperature, max_tokens=max_tokens,
-    )
-    return (reply.choices[0].message.content or "").strip()
+    from . import settings, trace
+    key, base, model = settings.api_key(), settings.base_url(), settings.model()
+    start = time.time()
+    try:
+        from openai import OpenAI
+        client = OpenAI(api_key=key, base_url=base)
+        reply = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            temperature=temperature, max_tokens=max_tokens,
+        )
+        out = (reply.choices[0].message.content or "").strip()
+        trace.record("llm", model, ms=round((time.time() - start) * 1000),
+                     service=_host(base), prompt_chars=len(system) + len(user), reply_chars=len(out))
+        return out
+    except Exception as exc:
+        trace.record("llm", model, ms=round((time.time() - start) * 1000),
+                     ok=False, error=str(exc)[:200], service=_host(base))
+        raise
 
 
 # ---- Tavily web search ----
@@ -33,11 +53,21 @@ def tavily_ready() -> bool:
 
 
 def tavily_search(query: str, max_results: int = 5) -> list[dict]:
-    from tavily import TavilyClient
-    client = TavilyClient(api_key=config.TAVILY_API_KEY)
-    res = client.search(query=query, max_results=max_results)
-    return [{"title": x.get("title", ""), "url": x.get("url", ""),
-             "content": (x.get("content") or "")[:1000]} for x in res.get("results", [])]
+    from . import trace
+    start = time.time()
+    try:
+        from tavily import TavilyClient
+        client = TavilyClient(api_key=config.TAVILY_API_KEY)
+        res = client.search(query=query, max_results=max_results)
+        out = [{"title": x.get("title", ""), "url": x.get("url", ""),
+                "content": (x.get("content") or "")[:1000]} for x in res.get("results", [])]
+        trace.record("web_search", f'"{query}"', ms=round((time.time() - start) * 1000),
+                     service="tavily.com", results=len(out), urls=[o["url"] for o in out])
+        return out
+    except Exception as exc:
+        trace.record("web_search", f'"{query}"', ms=round((time.time() - start) * 1000),
+                     ok=False, error=str(exc)[:200], service="tavily.com")
+        raise
 
 
 # ---- Local embeddings (sentence-transformers) ----
@@ -63,8 +93,13 @@ def _get_embedder():
 
 
 def embed(texts: list[str]) -> list[list[float]]:
+    from . import trace
+    start = time.time()
     model = _get_embedder()
-    return [vec.tolist() for vec in model.encode(texts, normalize_embeddings=True)]
+    vectors = [vec.tolist() for vec in model.encode(texts, normalize_embeddings=True)]
+    trace.record("embed", f"{config.EMBED_MODEL} x{len(texts)}",
+                 ms=round((time.time() - start) * 1000), service="local")
+    return vectors
 
 
 def status() -> dict:
@@ -73,6 +108,12 @@ def status() -> dict:
         "tavily": tavily_ready(),
         "embeddings": embeddings_ready(),
         "codegen": llm_ready() and bool(config.CODEGEN_ALLOW),
-        "llm_model": config.LLM_MODEL if llm_ready() else None,
+        "provider": _settings().provider() if llm_ready() else None,
+        "llm_model": _settings().model() if llm_ready() else None,
         "embed_model": config.EMBED_MODEL if embeddings_ready() else None,
     }
+
+
+def _settings():
+    from . import settings
+    return settings

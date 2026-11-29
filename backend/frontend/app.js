@@ -66,6 +66,8 @@ $("connect").addEventListener("click", () => run($("connect"), async () => {
   $("dot").className = "dot ok"; $("connlbl").textContent = "connected · " + (h.environment || "ok");
   msg.className = "msg ok"; msg.textContent = "Connected. Describe a situation below.";
   $("flow").classList.remove("hidden");
+  startTrace();
+  loadLlm();
   $("s-situation").classList.remove("locked");
   $("s-situation").scrollIntoView({ behavior: "smooth", block: "center" });
 }));
@@ -210,3 +212,55 @@ function download(name, text, type) {
 }
 $("dl-md").addEventListener("click", () => { if (S.report) download(`corsair-report-${S.report.id}.md`, S.report.markdown, "text/markdown"); });
 $("dl-json").addEventListener("click", () => { if (S.report) download(`corsair-report-${S.report.id}.json`, JSON.stringify(S.report, null, 2), "application/json"); });
+
+
+// ---- activity log ----
+let traceTimer = null;
+function startTrace() { if (traceTimer) return; pollTrace(); traceTimer = setInterval(pollTrace, 2500); }
+async function pollTrace() { try { renderTrace(await api("/trace?limit=60")); } catch { } }
+const KCLS = { llm: "k-llm", web_search: "k-web", web_fetch: "k-web", embed: "k-emb", codegen_run: "k-code" };
+function renderTrace(items) {
+  const box = $("act-list");
+  if (!items || !items.length) { box.innerHTML = '<div class="muted">No external calls yet. LLM, web search, page fetches and embeddings show here as they happen.</div>'; return; }
+  box.innerHTML = items.map(e => {
+    const bad = e.ok === false;
+    const meta = [e.service, e.ms != null ? e.ms + "ms" : null, e.results != null ? e.results + " results" : null,
+      e.reply_chars != null ? e.reply_chars + " chars" : null, e.bytes != null ? e.bytes + " B" : null,
+      e.exit_code != null ? "exit " + e.exit_code : null].filter(Boolean).join(" · ");
+    const urls = (e.urls && e.urls.length) ? '<div class="act-urls">' + e.urls.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`).join("") + "</div>" : "";
+    return `<div class="act ${bad ? "act-bad" : ""}"><span class="kbadge ${KCLS[e.kind] || "k-other"}">${esc(e.kind)}</span>`
+      + `<div class="act-body"><div class="act-detail">${esc(e.detail)}${bad ? ' <span class="bad">· ' + esc(e.error || "error") + "</span>" : ""}</div>`
+      + `<div class="act-meta">${esc(meta)}</div>${urls}</div><div class="act-at">${esc((e.at || "").slice(11, 19))}</div></div>`;
+  }).join("");
+}
+$("act-clear").addEventListener("click", () => run($("act-clear"), async () => { await api("/trace/clear", {}, "POST"); pollTrace(); }));
+
+
+// ---- LLM provider/model switcher ----
+let llmSnap = null;
+async function loadLlm() { try { llmSnap = await api("/llm/settings"); renderLlm(); } catch { } }
+function renderLlm() {
+  if (!llmSnap) return;
+  $("llm-provider").innerHTML = llmSnap.providers.map(p =>
+    `<option value="${esc(p.name)}" ${p.name === llmSnap.provider ? "selected" : ""}>${esc(p.name)}${p.has_key ? "" : " (no key)"}</option>`).join("");
+  $("llm-model").value = llmSnap.model || "";
+  setLlmStatus();
+}
+function setLlmStatus() {
+  const p = llmSnap.providers.find(x => x.name === $("llm-provider").value);
+  const el = $("llm-status");
+  if (p && !p.has_key) { el.className = "msg err"; el.textContent = `No key for ${p.name} — add its key to .env and restart.`; }
+  else { el.className = "msg ok"; el.textContent = `Active: ${llmSnap.provider} · ${llmSnap.model}`; }
+}
+$("llm-provider").addEventListener("change", () => {
+  const p = llmSnap && llmSnap.providers.find(x => x.name === $("llm-provider").value);
+  if (p) $("llm-model").value = p.model || "";
+  setLlmStatus();
+});
+$("llm-apply").addEventListener("click", () => run($("llm-apply"), async () => {
+  const prov = $("llm-provider").value, mdl = $("llm-model").value.trim();
+  const qs = `?provider=${encodeURIComponent(prov)}&model=${encodeURIComponent(mdl)}`;
+  llmSnap = await api("/llm/settings" + qs, {}, "POST");
+  renderLlm();
+  toast(`LLM set to ${llmSnap.provider} · ${llmSnap.model}`);
+}));
