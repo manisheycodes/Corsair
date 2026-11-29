@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 TaskName = Literal["classification", "regression", "clustering"]
-Modality = Literal["ml", "dl"]
+Modality = Literal["ml", "dl", "codegen"]
 
 
 class Provenance(BaseModel):

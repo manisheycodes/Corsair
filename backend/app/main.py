@@ -61,6 +61,12 @@ if FRONTEND_DIR.exists():
     app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="app")
 
 
+@app.get("/providers", dependencies=[Depends(require_api_key)])
+def providers_status():
+    from . import providers
+    return providers.status()
+
+
 def project_or_404(project_id: str):
     row = db.fetch_one("SELECT * FROM projects WHERE id = ?", (project_id,))
     if not row:

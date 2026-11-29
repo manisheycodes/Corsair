@@ -1,4 +1,9 @@
-"""Deterministic lexical retrieval baseline; result scores are relevance, not confidence."""
+"""Retrieval over curated cases.
+
+Semantic (embedding) search is used when it is available; otherwise this falls
+back to the deterministic lexical baseline. Result scores are relevance, not
+confidence.
+"""
 import re
 
 from .research_store import list_cases
@@ -11,6 +16,15 @@ def tokens(text: str) -> set[str]:
 
 
 def search_cases(query: str, task_type: str | None = None, limit: int = 5) -> list[dict]:
+    from . import embeddings
+    if embeddings.ready():
+        hits = embeddings.semantic_search(query, task_type, limit)
+        if hits:
+            return hits
+    return lexical_search(query, task_type, limit)
+
+
+def lexical_search(query: str, task_type: str | None = None, limit: int = 5) -> list[dict]:
     terms = tokens(query)
     ranked = []
     if not terms:

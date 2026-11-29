@@ -6,3 +6,8 @@ joblib==1.5.2
 python-multipart==0.0.20
 langgraph==1.0.8
 pytest==9.0.2
+
+# Optional AI integrations (features degrade gracefully without them)
+openai>=1.40
+tavily-python>=0.5
+sentence-transformers>=3.0

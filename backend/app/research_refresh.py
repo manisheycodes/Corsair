@@ -92,6 +92,11 @@ async def research_lifespan(app):
     experiments_initialize()
     streams_initialize()
     reports_initialize()
+    try:
+        from .embeddings import ensure_vectors
+        ensure_vectors()
+    except Exception:
+        pass
     stopped = threading.Event()
 
     def refresh_loop():
