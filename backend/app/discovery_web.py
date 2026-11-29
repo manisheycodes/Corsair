@@ -77,7 +77,26 @@ def _summarize(url: str, html: str, query: str) -> dict:
 
 def discover(query: str, urls: list[str] | None = None, fetcher=None,
              max_sources: int = MAX_SOURCES) -> dict:
-    """Fetch a bounded frontier and return unreviewed, cited candidate summaries."""
+    """Fetch a bounded frontier and return unreviewed, cited candidate summaries.
+
+    When no explicit fetcher is supplied and Tavily is configured, this runs a
+    real web search instead of fetching a fixed frontier.
+    """
+    if fetcher is None:
+        from . import providers
+        if providers.tavily_ready():
+            try:
+                hits = providers.tavily_search(query, max_results=max_sources)
+            except Exception as exc:
+                return {"status": "failed", "source": "tavily", "checked": 0, "failed": 1,
+                        "candidates": [], "errors": [{"url": "tavily", "error": str(exc)[:300]}]}
+            cands = [{"url": h["url"], "title": h["title"][:300], "headings": [],
+                      "snippet": h["content"][:500], "via": "tavily", "confidence": "extracted_unreviewed",
+                      "matched_terms": sorted(tokens(query) & tokens(h["title"] + " " + h["content"]))}
+                     for h in hits]
+            return {"status": "completed", "source": "tavily", "checked": len(cands),
+                    "failed": 0, "candidates": cands, "errors": []}
+
     frontier = (urls or [])[:max_sources]
     if not frontier:
         return {"status": "skipped", "reason": "no candidate sources",
