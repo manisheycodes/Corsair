@@ -16,6 +16,14 @@ class SyntheticRequest(BaseModel):
     rows: int = Field(default=300, ge=30, le=20000)
 
 
+class CodegenRequest(BaseModel):
+    dataset_id: str
+    task_type: str = Field(pattern="^(classification|regression|clustering)$")
+    target: str
+    situation: str = Field(min_length=5, max_length=4000)
+    seed: int = 42
+
+
 class ReferencedRequest(BaseModel):
     url: str = Field(min_length=4, max_length=1000)
     license: str = "unspecified"
@@ -67,6 +75,16 @@ def from_investigation(inv_id: str, payload: FromInvestigationRequest):
         return run_from_investigation(inv_id, modality=payload.modality, seed=payload.seed, rows=payload.rows)
     except ValueError as exc:
         raise HTTPException(404, str(exc))
+
+
+@router.post("/codegen-run", response_model=ExperimentRecord)
+def codegen_run(payload: CodegenRequest):
+    from .codegen import allowed, run_codegen
+    if not allowed():
+        raise HTTPException(403, "Code generation is disabled. Set an LLM key and AUTOBUILD_CODEGEN_ALLOW=true.")
+    if exp_store.get_dataset(payload.dataset_id) is None:
+        raise HTTPException(404, "Dataset not found")
+    return run_codegen(payload.dataset_id, payload.task_type, payload.target, payload.situation, seed=payload.seed)
 
 
 @router.get("/{exp_id}", response_model=ExperimentRecord)
