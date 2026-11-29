@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from . import db
 from .research_api import router as research_router
 from .agents_api import router as agents_router
+from .experiments_api import router as experiments_router
 from .research_refresh import research_lifespan
 from .codex_agent import CodexInvocationError, CodexUnavailableError, ask_codex, codex_status, project_context
 from .config import API_KEY, ARTIFACT_DIR, CORS_ORIGINS, DATA_DIR, ENVIRONMENT, MAX_UPLOAD_BYTES, TEMPLATE_DIR, UPLOAD_DIR
@@ -41,6 +42,7 @@ def require_api_key(request: Request):
 
 app.include_router(research_router, dependencies=[Depends(require_api_key)])
 app.include_router(agents_router, dependencies=[Depends(require_api_key)])
+app.include_router(experiments_router, dependencies=[Depends(require_api_key)])
 
 
 def project_or_404(project_id: str):
