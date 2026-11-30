@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import db
 from .research_api import router as research_router
+from .agent_schema import InvestigationRequest
 from .agents_api import router as agents_router
 from .experiments_api import router as experiments_router
 from .streams_api import router as streams_router
@@ -112,6 +113,21 @@ def set_llm_settings(provider: str | None = None, model: str | None = None):
 def llm_models(provider: str | None = None):
     from . import providers
     return {"provider": provider, "models": providers.list_models(provider)}
+
+
+@app.post("/agent/run", dependencies=[Depends(require_api_key)])
+def agent_run(payload: InvestigationRequest):
+    from . import agent
+    return agent.run_agent(payload.situation, allow_online=payload.allow_online, has_dataset=payload.has_dataset)
+
+
+@app.get("/agent/{run_id}", dependencies=[Depends(require_api_key)])
+def agent_get(run_id: str):
+    from . import agent
+    run = agent.get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Agent run not found")
+    return run
 
 
 def project_or_404(project_id: str):
