@@ -39,7 +39,7 @@ API_KEY = os.getenv("AUTOBUILD_API_KEY", "local-development-key")
 # LLM_PROVIDER; each provider has its own key + model so you can switch in one line.
 _PROVIDERS = {
     "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "openai/gpt-4o-mini"),
-    "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY", "GROQ_MODEL", "llama-3.3-70b-versatile"),
+    "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY", "GROQ_MODEL", "openai/gpt-oss-120b"),
     "openai": ("https://api.openai.com/v1", "OPENAI_API_KEY", "OPENAI_MODEL", "gpt-4o-mini"),
 }
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openrouter").lower()
