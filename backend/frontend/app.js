@@ -3,9 +3,10 @@
 // ---- tiny helpers ----
 const $ = (id) => document.getElementById(id);
 const el = (html) => { const d = document.createElement("div"); d.innerHTML = html; return d; };
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const href = (u) => /^https?:\/\//i.test(String(u || "")) ? esc(u) : "#";      // sources are untrusted
 
-const S = { inv: null, exp: null, refine: null, stream: null, report: null };
+const S = { agent: null, inv: null, exp: null, ds: null, refine: null, stream: null, report: null };
 
 function base() { return $("base").value.replace(/\/+$/, ""); }
 function key() { return $("key").value.trim(); }
@@ -44,14 +45,16 @@ function md(src) {
   const inline = (s) => esc(s)
     .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
     .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    .replace(/\[([^\]]+)\]\((https?:\/\/(?:[^()\s]|\([^()\s]*\))+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   const out = []; let list = false;
   for (const raw of src.split("\n")) {
     const line = raw.trimEnd();
     if (line.startsWith("- ")) { if (!list) { out.push("<ul class='clean'>"); list = true; } out.push("<li>" + inline(line.slice(2)) + "</li>"); continue; }
     if (list) { out.push("</ul>"); list = false; }
     if (!line) continue;
-    if (line.startsWith("> ")) out.push("<blockquote>" + inline(line.slice(2)) + "</blockquote>");
+    const head = /^#{1,6}\s+(.*)$/.exec(line);
+    if (head) out.push("<h5>" + inline(head[1]) + "</h5>");
+    else if (line.startsWith("> ")) out.push("<blockquote>" + inline(line.slice(2)) + "</blockquote>");
     else out.push("<p>" + inline(line) + "</p>");
   }
   if (list) out.push("</ul>");
@@ -76,23 +79,86 @@ $("connect").addEventListener("click", () => run($("connect"), async () => {
 $("investigate").addEventListener("click", () => run($("investigate"), async () => {
   const situation = $("situation").value.trim();
   if (situation.length < 10) return toast("Describe the situation in a sentence or two.");
-  const inv = await api("/research/investigate", {
-    situation, has_dataset: $("hasdata").checked, allow_online: $("online").checked,
-  });
+  const body = { situation, has_dataset: $("hasdata").checked, allow_online: $("online").checked };
+  $("out-plan").innerHTML = "";
+  S.inv = null;
+  S.agent = await runAgent(body);
+  renderAgent(S.agent);
+  const inv = await api("/research/investigate", body);
   S.inv = inv; renderPlan(inv); unlock("s-train");
 }));
+
+// The run answers in one response, so the terminal follows its trace entries meanwhile.
+const AGENT_STEPS = ["read", "local", "web", "recall", "fuse", "algorithms", "dataset"];
+const MARKS = { ok: "\u2713", fallback: "~", skipped: "-", running: "\u25b6", waiting: "\u00b7" };
+
+async function runAgent(body) {
+  let since = 0, runId = null, live = true;
+  try { const last = await api("/trace?limit=1"); since = last.length ? last[0].seq : 0; } catch { }
+  $("out-agent").innerHTML = terminal([], true);
+  const tick = async () => {
+    try {
+      const events = (await api("/trace?limit=200")).filter(e => e.kind === "agent" && e.seq > since).reverse();
+      const start = events.find(e => e.step === "start");
+      if (!runId && start) runId = start.run_id;
+      const done = events.filter(e => e.run_id === runId && e.step !== "start")
+        .map(e => ({ name: e.step, status: e.status, detail: e.detail.replace(/^\w+ \u00b7 /, ""), ms: e.ms }));
+      if (live) $("out-agent").innerHTML = terminal(done, true);
+    } catch { }
+  };
+  const timer = setInterval(tick, 600);
+  try { return await api("/agent/run", body); }
+  catch (e) { $("out-agent").innerHTML = ""; throw e; }
+  finally { live = false; clearInterval(timer); }
+}
+
+function terminal(steps, live) {
+  const done = Object.fromEntries(steps.map(s => [s.name, s]));
+  const next = live ? AGENT_STEPS.find(n => !done[n]) : null;
+  return `<div class="term">` + AGENT_STEPS.map(n => {
+    const s = done[n], state = s ? s.status : (n === next ? "running" : "waiting");
+    return `<div class="term-row ${esc(state)}"><span class="term-mark">${MARKS[state] || ""}</span><span class="term-name">${n}</span>`
+      + `<span class="term-detail">${s ? esc(s.detail) : ""}</span><span class="term-ms">${s ? s.ms + "ms" : ""}</span></div>`;
+  }).join("") + `</div>`;
+}
+
+function renderAgent(r) {
+  const d = r.dataset_spec;
+  let h = terminal(r.steps, false);
+  h += `<div class="kv"><span class="pill ${r.mode === "llm" ? "good" : "warn"}">mode <b>${esc(r.mode)}</b></span>`;
+  h += `<span class="pill">task <b>${esc(r.task_type)}</b></span><span class="pill">domain <b>${esc(r.domain)}</b></span>`;
+  h += `<span class="pill">web <b>${r.web_used ? r.sources.web.length + " sources" : "not used"}</b></span></div>`;
+  h += `<h4>Briefing</h4><div class="synth">${md(r.briefing)}</div>`;
+  h += `<h4>Algorithms</h4><div class="algos">` + r.algorithms.map(a =>
+    `<div class="algo"><div class="algo-name">${esc(a.name)}</div><div class="algo-family">${esc(a.family)}</div><p>${esc(a.why)}</p>`
+    + `<ul class="clean">${a.strengths.map(s => `<li>${esc(s)}</li>`).join("")}</ul>`
+    + `<p class="algo-watch">${esc(a.watch_out)}</p>${a.key_params.map(p => `<code>${esc(p)}</code>`).join("")}</div>`).join("") + `</div>`;
+  h += `<h4>Dataset schema</h4><div class="kv"><span class="pill">target <b>${esc(d.target_name || "none")}</b></span>`;
+  h += `<span class="pill">features <b>${d.n_features}</b></span>`;
+  if (d.n_classes) h += `<span class="pill">classes <b>${d.n_classes}</b></span>`;
+  if (d.class_balance.length) h += `<span class="pill">balance <b>${d.class_balance.map(b => Math.round(b * 100) + "%").join(" / ")}</b></span>`;
+  h += `<span class="pill">noise <b>${d.noise}</b></span>${schemaPill(d.designed_by)}</div>`;
+  h += `<div class="schema-wrap"><table><tr><th>column</th><th>type</th><th>unit</th><th>role</th><th>why</th></tr>` + d.columns.map(c =>
+    `<tr class="${c.role === "target" ? "schema-target" : ""}"><td class="mono">${esc(c.name)}</td><td>${esc(c.type)}</td><td>${esc(c.unit)}</td><td>${esc(c.role)}</td><td>${esc(c.why)}</td></tr>`).join("") + `</table></div>`;
+  if (d.notes) h += `<p class="muted">${esc(d.notes)}</p>`;
+  $("out-agent").innerHTML = h;
+}
+
+function schemaPill(source) {
+  return source === "llm" ? `<span class="pill good">schema <b>designed by llm</b></span>` : `<span class="pill warn">schema <b>default</b></span>`;
+}
 
 function renderPlan(inv) {
   const a = inv.analysis, p = inv.plan, f = inv.findings;
   let h = "";
-  if (f.summary) h += `<h4>Research synthesis</h4><div class="synth">${md(f.summary)}</div>`;
+  if (f.summary && !(S.agent && S.agent.mode === "llm")) h += `<h4>Research synthesis</h4><div class="synth">${md(f.summary)}</div>`;
   h += `<h4>Goal</h4><p>${esc(a.goal)}</p>`;
   h += `<h4>Compatible tasks</h4><div class="chips">` + p.candidate_tasks.map(t => `<span class="chip">${esc(t.task_type)}</span>`).join("") + `</div>`;
   h += `<h4>Assumptions</h4><ul class="clean">` + p.assumptions.map(x => `<li>${esc(x.text)} <span class="muted">(${esc(x.basis)})</span></li>`).join("") + `</ul>`;
   h += `<h4>Open unknowns</h4><ul class="clean">` + p.unknowns.map(u => `<li>${esc(u)}</li>`).join("") + `</ul>`;
   if (f.evidence && f.evidence.length) {
     h += `<h4>Cited evidence</h4>` + f.evidence.map(c =>
-      `<div class="cite">• <a href="${esc(c.source_url)}" target="_blank" rel="noopener">${esc(c.title)}</a> <span class="muted">${esc(c.note || "")}</span></div>`).join("");
+      `<div class="cite">• <a href="${href(c.source_url)}" target="_blank" rel="noopener">${esc(c.title)}</a> <span class="muted">${esc(c.note || "")}</span></div>`).join("");
   }
   h += `<h4>Decision log</h4><ul class="clean">` + f.decisions.map(d => `<li><b>${esc(d.step)}</b> — ${esc(d.detail)}</li>`).join("") + `</ul>`;
   $("out-plan").innerHTML = h;
@@ -106,6 +172,7 @@ $("train").addEventListener("click", () => run($("train"), async () => {
   });
   S.exp = exp;
   let ds = null; try { ds = await api("/experiments/datasets/" + exp.dataset_id); } catch { }
+  S.ds = ds;
   renderTrain(exp, ds);
   if (exp.task_type === "clustering") toast("Trained a clustering model — refinement & streaming need labels, so steps 4–5 are skipped.");
   else { unlock("s-refine"); }
@@ -120,6 +187,9 @@ function renderTrain(e, ds) {
   h += `<span class="pill">seed <b>${e.seed}</b></span>`;
   h += `<span class="pill">data version <b>${esc(e.data_version)}</b></span>`;
   h += `<span class="pill">budget <b>${e.budget.timeout_s}s</b></span></div>`;
+  if (ds && ds.schema_source) {
+    h += `<div class="kv"><span class="pill">target <b>${esc(ds.target || "none")}</b></span><span class="pill">columns <b>${esc(ds.cols)}</b></span>${schemaPill(ds.schema_source)}</div>`;
+  }
   const board = (e.metrics && e.metrics.leaderboard) || [];
   if (board.length) {
     h += `<h4>Leaderboard</h4><table><tr><th>model</th><th>metric</th><th>score</th></tr>` +
@@ -135,10 +205,11 @@ function renderTrain(e, ds) {
 }
 
 // ---- 4. refine ----
+const targetName = () => (S.ds && S.ds.target) || "target";
 $("refine").addEventListener("click", () => run($("refine"), async () => {
   if (!S.exp) return toast("Train a model first.");
   const ref = await api("/streams/refine", {
-    dataset_id: S.exp.dataset_id, task_type: S.exp.task_type, target: "target", seed: +$("seed").value,
+    dataset_id: S.exp.dataset_id, task_type: S.exp.task_type, target: targetName(), seed: +$("seed").value,
   });
   S.refine = ref; renderRefine(ref); unlock("s-stream");
 }));
@@ -159,7 +230,7 @@ function renderRefine(r) {
 $("stream").addEventListener("click", () => run($("stream"), async () => {
   if (!S.refine) return toast("Refine first.");
   const st = await api("/streams/run", {
-    refine_id: S.refine.id, task_type: S.exp.task_type, target: "target",
+    refine_id: S.refine.id, task_type: S.exp.task_type, target: targetName(),
     scenario_name: $("scenario").value, seed: +$("seed").value,
   });
   S.stream = st; renderStream(st);
@@ -200,7 +271,7 @@ function renderReport(b) {
   let h = `<div class="report"><h3>${esc(b.title)}</h3>`;
   for (const sec of b.sections) h += `<h3>${esc(sec.title)}</h3>` + md(sec.body);
   if (b.sources && b.sources.length) {
-    h += `<h4>Sources</h4>` + b.sources.map(s => `<div class="cite">• <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a></div>`).join("");
+    h += `<h4>Sources</h4>` + b.sources.map(s => `<div class="cite">• <a href="${href(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a></div>`).join("");
   }
   h += `</div>`;
   $("out-report").innerHTML = h;
@@ -220,7 +291,7 @@ $("dl-json").addEventListener("click", () => { if (S.report) download(`corsair-r
 let traceTimer = null;
 function startTrace() { if (traceTimer) return; pollTrace(); traceTimer = setInterval(pollTrace, 2500); }
 async function pollTrace() { try { renderTrace(await api("/trace?limit=60")); } catch { } }
-const KCLS = { llm: "k-llm", web_search: "k-web", web_fetch: "k-web", embed: "k-emb", codegen_run: "k-code" };
+const KCLS = { llm: "k-llm", web_search: "k-web", web_fetch: "k-web", embed: "k-emb", codegen_run: "k-code", agent: "k-emb", calibrate: "k-code" };
 function renderTrace(items) {
   const box = $("act-list");
   if (!items || !items.length) { box.innerHTML = '<div class="muted">No external calls yet. LLM, web search, page fetches and embeddings show here as they happen.</div>'; return; }
@@ -229,7 +300,7 @@ function renderTrace(items) {
     const meta = [e.service, e.ms != null ? e.ms + "ms" : null, e.results != null ? e.results + " results" : null,
       e.reply_chars != null ? e.reply_chars + " chars" : null, e.bytes != null ? e.bytes + " B" : null,
       e.exit_code != null ? "exit " + e.exit_code : null].filter(Boolean).join(" · ");
-    const urls = (e.urls && e.urls.length) ? '<div class="act-urls">' + e.urls.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`).join("") + "</div>" : "";
+    const urls = (e.urls && e.urls.length) ? '<div class="act-urls">' + e.urls.map(u => `<a href="${href(u)}" target="_blank" rel="noopener">${esc(u)}</a>`).join("") + "</div>" : "";
     return `<div class="act ${bad ? "act-bad" : ""}"><span class="kbadge ${KCLS[e.kind] || "k-other"}">${esc(e.kind)}</span>`
       + `<div class="act-body"><div class="act-detail">${esc(e.detail)}${bad ? ' <span class="bad">· ' + esc(e.error || "error") + "</span>" : ""}</div>`
       + `<div class="act-meta">${esc(meta)}</div>${urls}</div><div class="act-at">${esc((e.at || "").slice(11, 19))}</div></div>`;
