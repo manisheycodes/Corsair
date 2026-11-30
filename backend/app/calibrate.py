@@ -1,6 +1,7 @@
 """AI-calibrated synthetic dataset schema.
 
-When an LLM is available it tailors the stand-in dataset to the situation —
+A schema the research agent already designed for this situation is used as is.
+Otherwise, when an LLM is available it tailors the stand-in dataset to the situation —
 feature count, relevant feature names, number of classes, and difficulty — so
 the synthetic data resembles the real problem instead of a generic blob. Without
 a key it returns a deterministic default. The call is recorded in the trace.
@@ -14,6 +15,28 @@ from . import providers
 
 DEFAULT = {"n_features": 6, "n_classes": 3, "noise": 0.1, "feature_names": [],
            "notes": "default schema (no LLM)", "calibrated": False}
+
+
+def _default(task_type: str, reason: str) -> dict:
+    from . import trace
+    trace.record("calibrate", f"default schema · {task_type} · {reason}", service="local", source="default")
+    return dict(DEFAULT)
+
+
+def _from_agent(spec: dict, task_type: str) -> dict:
+    """Map the agent's dataset design into the shape the runner expects.
+
+    The extra keys (task, target, balance, columns) exist only for agent designs.
+    """
+    from . import trace
+    out = {"n_features": spec["n_features"], "n_classes": spec["n_classes"] or DEFAULT["n_classes"],
+           "noise": spec["noise"], "feature_names": list(spec["feature_names"]), "notes": spec["notes"],
+           "calibrated": True, "task_type": spec.get("task_type") or task_type,
+           "target_name": spec["target_name"], "class_balance": list(spec["class_balance"]),
+           "columns": list(spec["columns"])}
+    trace.record("calibrate", f"agent design · {out['task_type']} · target {out['target_name'] or 'none'} · "
+                 f"{out['n_features']} features", service="agent", source="agent", features=out["feature_names"])
+    return out
 
 SYSTEM = (
     "You design a small synthetic TABULAR dataset that stands in for a described situation so a model can be "
@@ -34,8 +57,12 @@ def _json(raw: str) -> dict:
 
 
 def calibrate(situation: str, task_type: str) -> dict:
+    from . import agent
+    spec = agent.spec_for(situation)
+    if spec and spec.get("designed_by") == "llm":
+        return _from_agent(spec, task_type)
     if not providers.llm_ready():
-        return dict(DEFAULT)
+        return _default(task_type, "no LLM")
     from . import trace
     try:
         data = _json(providers.llm_complete(
@@ -46,8 +73,8 @@ def calibrate(situation: str, task_type: str) -> dict:
         names = [re.sub(r"\W+", "_", str(x)).strip("_").lower() for x in data.get("feature_names", [])][:n]
         notes = str(data.get("notes", ""))[:200]
         trace.record("calibrate", f"{task_type} schema · {n} features · {classes} classes · noise {noise}",
-                     service="llm", features=names)
+                     service="llm", source="llm", features=names)
         return {"n_features": n, "n_classes": classes, "noise": noise,
                 "feature_names": names, "notes": notes, "calibrated": True}
     except Exception:
-        return dict(DEFAULT)
+        return _default(task_type, "calibration call failed")
