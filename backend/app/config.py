@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import re
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 
@@ -15,6 +16,9 @@ def _load_env() -> None:
             continue
         key, _, val = line.partition("=")
         key = key.strip()
+        val = val.strip()
+        if val[:1] not in {'"', "'"}:
+            val = re.split(r"(?:^|\s+)#", val, maxsplit=1)[0]      # drop an inline comment
         val = val.strip().strip('"').strip("'")
         if key and key not in os.environ:
             os.environ[key] = val
