@@ -67,8 +67,13 @@ def investigate(situation: str, analysis: ProblemAnalysis, allow_online: bool = 
         why = "online disabled" if gaps else "retrieved evidence already covers the candidates"
         decisions.append(Decision(step="discovery", detail=f"Skipped online discovery ({why})."))
 
+    summary = _synthesize(situation, evidence, discovery)
+    if summary:
+        decisions.append(Decision(step="synthesis", detail="LLM synthesized retrieved cases and web results into a grounded summary."))
+
     return ResearchFindings(
         situation=situation.strip(),
+        summary=summary,
         retrieved_case_ids=[h["case"]["id"] for h in hits],
         evidence=evidence,
         gaps=gaps,
@@ -76,3 +81,35 @@ def investigate(situation: str, analysis: ProblemAnalysis, allow_online: bool = 
         discovery=discovery,
         decisions=decisions,
     )
+
+
+def _synthesize(situation: str, evidence: list[Citation], discovery: dict) -> str:
+    """RAG synthesis: let the LLM ground an answer in the retrieved cases + web results."""
+    from . import providers
+    if not providers.llm_ready():
+        return ""
+    cases = "\n".join(f"- {c.title} ({c.source_url}) — {c.note}" for c in evidence[:8]) or "- (no local cases matched)"
+    web_rows = []
+    for d in (discovery.get("candidates", []) if isinstance(discovery, dict) else [])[:5]:
+        snippet = d.get("snippet") or " / ".join(d.get("headings", [])[:3])
+        web_rows.append(f"- {d.get('title', '')} ({d.get('url', '')}) — {snippet[:200]}")
+    web = "\n".join(web_rows) or "- (no online sources)"
+    try:
+        return providers.llm_complete(
+            "You are a retrieval-augmented research assistant helping choose how to build a model for a task. "
+            "Ground every statement strictly in the sources provided; never invent facts or sources. Cite sources "
+            "inline as markdown links [title](url) using the exact URLs given. Be explanatory and well structured.",
+            f"Situation: {situation}\n\nRetrieved cases (local library):\n{cases}\n\n"
+            f"Online sources (live web search):\n{web}\n\n"
+            "Write an explanatory research briefing (250-350 words) with these parts, using short paragraphs and "
+            "bullet points:\n"
+            "1. **Recommended approach** — the modelling approach that fits this specific task, and why.\n"
+            "2. **Models to try** — name specific algorithms or model families to start with, with a one-line "
+            "reason each, grounded in the sources.\n"
+            "3. **Evidence** — cite the sources inline as [title](url); prefer the live web sources for current "
+            "evidence, and say when a point rests on a local case versus a web source.\n"
+            "4. **Open gaps** — what is still unknown or unsupported.\n"
+            "If the evidence is thin, say so plainly rather than overstating.",
+            max_tokens=1100)
+    except Exception:
+        return ""

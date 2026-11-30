@@ -112,10 +112,17 @@ def run_from_investigation(inv_id: str, modality: str = "ml", seed: int = 42,
     if inv is None:
         raise ValueError(f"Unknown investigation: {inv_id}")
     task = _pick_task(inv["plan"])
-    ds = make_synthetic(task, seed=seed, rows=rows)
+    from .calibrate import calibrate
+    spec = calibrate(inv["analysis"]["situation"], task)
+    task = spec.get("task_type", task)           # an agent design fixes the task it was drawn for
+    ds = make_synthetic(task, seed=seed, rows=rows, feats=spec["n_features"], classes=spec["n_classes"],
+                        noise=spec["noise"], names=spec["feature_names"],
+                        note=spec["notes"] if spec.get("calibrated") else "",
+                        target=spec.get("target_name", "target"), balance=spec.get("class_balance"),
+                        columns=spec.get("columns"), source="llm" if spec.get("calibrated") else "default")
     exp_store.save_dataset(ds)
     spec = ExperimentSpec(
-        dataset_id=ds.id, task_type=task, target=None if task == "clustering" else "target",
+        dataset_id=ds.id, task_type=task, target=ds.target or None,
         modality=modality, seed=seed, budget=Budget(),
     )
     return run_experiment(spec, investigation_id=inv_id, executor=executor)

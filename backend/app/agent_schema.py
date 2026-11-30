@@ -42,6 +42,7 @@ class ProblemAnalysis(BaseModel):
     candidate_tasks: list[CandidateTask] = Field(default_factory=list)
     assumptions: list[Assumption] = Field(default_factory=list)
     unknowns: list[str] = Field(default_factory=list)
+    mode: str = "heuristic"      # "llm" when an LLM did the analysis, else "heuristic"
 
 
 class Decision(BaseModel):
@@ -58,6 +59,7 @@ class ModelOption(BaseModel):
 
 class ResearchFindings(BaseModel):
     situation: str
+    summary: str = ""            # LLM RAG synthesis over retrieved cases + web results
     retrieved_case_ids: list[str] = Field(default_factory=list)
     evidence: list[Citation] = Field(default_factory=list)
     gaps: list[str] = Field(default_factory=list)
@@ -75,6 +77,7 @@ class DataStrategy(BaseModel):
 class ExperimentPlan(BaseModel):
     situation: str
     goal: str
+    rationale: str = ""          # LLM-written reasoning when available
     candidate_tasks: list[CandidateTask] = Field(default_factory=list)
     model_options: list[ModelOption] = Field(default_factory=list)
     data_strategy: list[DataStrategy] = Field(default_factory=list)

@@ -1,0 +1,32 @@
+/* research agent: step terminal, fused briefing, algorithm cards, dataset schema */
+.term{background:#070b16; border:1px solid var(--line); border-radius:9px; padding:10px 14px;
+  font:12px/1.7 "Fira Code",ui-monospace,Menlo,Consolas,monospace; overflow-x:auto}
+.term-row{display:flex; gap:10px; color:var(--muted)}
+.term-mark{width:14px; text-align:center; flex:none}
+.term-name{width:84px; flex:none; color:var(--ink)}
+.term-detail{flex:1; min-width:0; overflow-wrap:anywhere}
+.term-ms{flex:none; font-variant-numeric:tabular-nums}
+.term-row.ok .term-mark{color:var(--accent)}
+.term-row.fallback .term-mark{color:var(--warn)}
+.term-row.skipped{opacity:.65}
+.term-row.waiting{opacity:.4}
+.term-row.running .term-mark{animation:term-blink 1s steps(2) infinite; color:var(--accent)}
+@keyframes term-blink{50%{opacity:.2}}
+@media (prefers-reduced-motion:reduce){.term-row.running .term-mark{animation:none}}
+
+.synth a{color:#7fc0ff; text-decoration:none} .synth a:hover{text-decoration:underline}
+.synth h5{margin:12px 0 4px; font-size:14px; color:var(--ink)}
+.synth h5:first-child{margin-top:2px}
+
+.algos{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin:8px 0}
+.algo{background:#0b1324; border:1px solid var(--line); border-radius:10px; padding:12px 14px; font-size:13px}
+.algo-name{font-weight:700; font-size:14px; overflow-wrap:anywhere}
+.algo-family{color:var(--muted); font-size:12px; margin-bottom:6px}
+.algo p{margin:6px 0}
+.algo ul.clean li{font-size:13px}
+.algo-watch{color:#f6e6a6}
+.algo code{display:inline-block; background:#070b16; border:1px solid var(--line); border-radius:6px;
+  padding:1px 7px; margin:2px 4px 2px 0; font-size:11px}
+
+.schema-wrap{overflow-x:auto}
+tr.schema-target td{background:rgba(46,204,113,.08)}

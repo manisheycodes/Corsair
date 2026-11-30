@@ -4,7 +4,8 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Corsair</title>
-  <link rel="stylesheet" href="styles.css"/>
+  <link rel="stylesheet" href="styles.css?v=3"/>
+  <link rel="stylesheet" href="agent.css?v=1"/>
 </head>
 <body>
   <header class="top">
@@ -33,6 +34,23 @@
 
     <div id="flow" class="hidden">
 
+      <!-- ACTIVITY -->
+      <section class="card" id="s-activity">
+        <div class="act-head"><h2>Activity</h2><span class="muted" id="act-sub">live · external calls appear here</span><button id="act-clear" class="ghost small">clear</button></div>
+        <div id="act-list" class="act-list"><div class="muted">No external calls yet. LLM, web search, page fetches and embeddings show here as they happen.</div></div>
+      </section>
+
+      <!-- LLM SETTINGS -->
+      <section class="card" id="s-llm">
+        <div class="act-head"><h2>LLM</h2><span class="muted">switch provider &amp; model live · keys stay in .env</span><span class="muted" id="llm-models-note"></span></div>
+        <div class="row">
+          <label>provider <select id="llm-provider"></select></label>
+          <label>model <select id="llm-model" style="min-width:300px"></select></label>
+          <button id="llm-apply">Apply</button>
+        </div>
+        <div id="llm-status" class="msg"></div>
+      </section>
+
       <!-- SITUATION -->
       <section class="card step" id="s-situation">
         <h2>2 · Describe a situation</h2>
@@ -43,6 +61,7 @@
           <label class="chk"><input type="checkbox" id="online"/> allow online discovery</label>
           <button id="investigate">Investigate</button>
         </div>
+        <div id="out-agent" class="out"></div>
         <div id="out-plan" class="out"></div>
       </section>
 
@@ -105,6 +124,6 @@
 
   <footer>Corsair · a local autonomous ML/DL research application · runs offline</footer>
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

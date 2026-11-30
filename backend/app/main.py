@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import db
 from .research_api import router as research_router
+from .agent_schema import InvestigationRequest
 from .agents_api import router as agents_router
 from .experiments_api import router as experiments_router
 from .streams_api import router as streams_router
@@ -57,14 +58,76 @@ def _root():
     return RedirectResponse("/app/")
 
 
+class NoCacheStatic(StaticFiles):
+    # serve the UI with revalidation so an edited app.js / styles.css is never
+    # served stale from the browser cache
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return resp
+
+
 if FRONTEND_DIR.exists():
-    app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="app")
+    app.mount("/app", NoCacheStatic(directory=FRONTEND_DIR, html=True), name="app")
 
 
 @app.get("/providers", dependencies=[Depends(require_api_key)])
 def providers_status():
     from . import providers
     return providers.status()
+
+
+@app.get("/trace", dependencies=[Depends(require_api_key)])
+def get_trace(limit: int = 50):
+    from . import trace
+    return trace.recent(limit)
+
+
+@app.post("/trace/clear", dependencies=[Depends(require_api_key)])
+def clear_trace():
+    from . import trace
+    trace.clear()
+    return {"cleared": True}
+
+
+@app.get("/llm/settings", dependencies=[Depends(require_api_key)])
+def get_llm_settings():
+    from . import settings
+    return settings.snapshot()
+
+
+@app.post("/llm/settings", dependencies=[Depends(require_api_key)])
+def set_llm_settings(provider: str | None = None, model: str | None = None):
+    from . import settings
+    try:
+        if provider:
+            settings.set_provider(provider)
+        if model:
+            settings.set_model(settings.provider(), model)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return settings.snapshot()
+
+
+@app.get("/llm/models", dependencies=[Depends(require_api_key)])
+def llm_models(provider: str | None = None):
+    from . import providers
+    return {"provider": provider, "models": providers.list_models(provider)}
+
+
+@app.post("/agent/run", dependencies=[Depends(require_api_key)])
+def agent_run(payload: InvestigationRequest):
+    from . import agent
+    return agent.run_agent(payload.situation, allow_online=payload.allow_online, has_dataset=payload.has_dataset)
+
+
+@app.get("/agent/{run_id}", dependencies=[Depends(require_api_key)])
+def agent_get(run_id: str):
+    from . import agent
+    run = agent.get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Agent run not found")
+    return run
 
 
 def project_or_404(project_id: str):

@@ -98,3 +98,25 @@ td .ok{color:var(--accent)} td .bad{color:var(--bad)}
 footer{text-align:center; color:var(--muted); font-size:12px; padding:20px}
 .toast{position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
   background:var(--bad); color:#fff; padding:11px 18px; border-radius:10px; font-size:13px; box-shadow:0 8px 24px rgba(0,0,0,.4); z-index:9}
+
+
+/* activity log */
+.act-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.act-head h2{margin:0}
+button.small{padding:5px 11px;font-size:12px}
+.act-list{margin-top:10px;max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.act{display:flex;gap:10px;align-items:flex-start;padding:7px 9px;background:#0b1324;border:1px solid var(--line);border-radius:8px}
+.act-bad{border-color:var(--bad)}
+.act-body{flex:1;min-width:0}
+.act-detail{font-size:13px}
+.act-meta{font-size:11px;color:var(--muted);margin-top:2px}
+.act-urls{margin-top:4px;display:flex;flex-direction:column;gap:2px}
+.act-urls a{font-size:11px;color:#7fc0ff;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.act-at{font-size:11px;color:var(--muted);font-family:"Fira Code",ui-monospace,monospace;white-space:nowrap}
+.kbadge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;text-transform:uppercase;white-space:nowrap}
+.k-llm{background:#6c3fc4;color:#fff}.k-web{background:#1b6ca8;color:#fff}.k-emb{background:#2e8b57;color:#fff}.k-code{background:#b8860b;color:#06230f}.k-other{background:#2a3550;color:#dce6ff}
+
+/* RAG synthesis box */
+.synth{background:#0b1324;border:1px solid var(--accent2);border-left:3px solid var(--accent);border-radius:9px;padding:10px 14px;margin:4px 0 2px}
+.synth p{margin:5px 0;font-size:14px}
+.synth ul{margin:5px 0}

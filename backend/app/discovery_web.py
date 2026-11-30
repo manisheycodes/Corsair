@@ -51,14 +51,25 @@ class _Extract(HTMLParser):
 
 def default_fetch(url: str) -> str:
     """Bounded HTML GET. Used only when a caller opts into real online discovery."""
-    request = Request(url, headers={"User-Agent": "CorsairResearch/0.2"})
-    with urlopen(request, timeout=TIMEOUT) as response:
-        if "html" not in response.headers.get("Content-Type", ""):
-            raise ValueError("Discovery supports HTML evidence pages only")
-        content = response.read(MAX_BYTES + 1)
-    if len(content) > MAX_BYTES:
-        raise ValueError("Source exceeds the 1 MB discovery limit")
-    return content.decode("utf-8", errors="replace")
+    import time
+    from urllib.parse import urlsplit
+    from . import trace
+    start = time.time()
+    try:
+        request = Request(url, headers={"User-Agent": "CorsairResearch/0.2"})
+        with urlopen(request, timeout=TIMEOUT) as response:
+            if "html" not in response.headers.get("Content-Type", ""):
+                raise ValueError("Discovery supports HTML evidence pages only")
+            content = response.read(MAX_BYTES + 1)
+        if len(content) > MAX_BYTES:
+            raise ValueError("Source exceeds the 1 MB discovery limit")
+        trace.record("web_fetch", url, ms=round((time.time() - start) * 1000),
+                     service=urlsplit(url).netloc, bytes=len(content))
+        return content.decode("utf-8", errors="replace")
+    except Exception as exc:
+        trace.record("web_fetch", url, ms=round((time.time() - start) * 1000),
+                     ok=False, error=str(exc)[:200], service=urlsplit(url).netloc)
+        raise
 
 
 def _summarize(url: str, html: str, query: str) -> dict:
