@@ -8,9 +8,25 @@ strategy, assumptions, and explicit unknowns.
 """
 from __future__ import annotations
 
+from . import providers
 from .agent_schema import (Assumption, Citation, CandidateTask, DataStrategy,
                            ExperimentPlan, ModelOption, ProblemAnalysis, ResearchFindings)
 from .research_store import get_case
+
+
+def _rationale(analysis: ProblemAnalysis, models: list[ModelOption]) -> str:
+    """One short LLM paragraph on the recommended approach; empty when no LLM."""
+    if not providers.llm_ready():
+        return ""
+    try:
+        picks = "; ".join(f"{m.task_type}: {', '.join(m.models)} ({m.evidence_strength})" for m in models)
+        user = (f"Goal: {analysis.goal}\nCandidate tasks and model options: {picks}\n"
+                "In 2-3 sentences, recommend which task and models to try first and why. Plain text only.")
+        return providers.llm_complete(
+            "You are a concise ML advisor. Recommend an approach grounded in the given options.",
+            user, max_tokens=250)
+    except Exception:
+        return ""
 
 # Conservative fallbacks when no retrieved case supports a task. Short names,
 # aligned with the training-side candidates already used elsewhere.
@@ -78,6 +94,7 @@ def plan(analysis: ProblemAnalysis, findings: ResearchFindings) -> ExperimentPla
     return ExperimentPlan(
         situation=analysis.situation,
         goal=analysis.goal,
+        rationale=_rationale(analysis, models),
         candidate_tasks=tasks,
         model_options=models,
         data_strategy=data_strategy,

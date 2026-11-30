@@ -8,6 +8,7 @@ situation with no real data reproducibly trainable.
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 
 import numpy as np
@@ -88,29 +89,42 @@ def register_referenced(url: str, license: str = "unspecified", fetcher=None,
 
 
 def make_synthetic(task_type: str, seed: int = 42, rows: int = 300, feats: int = 6,
-                   classes: int = 3, out_dir: Path | None = None) -> DatasetRecord:
-    """Generate a seeded, documented synthetic tabular dataset."""
+                   classes: int = 3, noise: float | None = None, names: list[str] | None = None,
+                   note: str = "", out_dir: Path | None = None) -> DatasetRecord:
+    """Generate a seeded, documented synthetic tabular dataset.
+
+    `names`, `noise` and `note` come from AI calibration when available; otherwise
+    the deterministic defaults apply.
+    """
     out_dir = out_dir or UPLOAD_DIR
     rng = np.random.default_rng(seed)
-    cols = [f"f{i}" for i in range(feats)]
+    noise = 0.1 if noise is None else float(noise)
+    clean = [re.sub(r"\W+", "_", str(n)).strip("_").lower() for n in (names or []) if str(n).strip()]
+    cols = (clean + [f"f{i}" for i in range(len(clean), feats)])[:feats]
     x = rng.normal(size=(rows, feats))
     assumptions = [
-        f"{rows} rows, {feats} standard-normal features, seed {seed}.",
+        f"{rows} rows, {feats} features, seed {seed}.",
         "Synthetic data: performance here does not establish real-world accuracy.",
     ]
+    if note:
+        assumptions.append("Schema calibrated to the situation: " + note)
+    if clean:
+        assumptions.append("Feature names: " + ", ".join(cols))
 
     if task_type == "classification":
         w = rng.normal(size=feats)
         signal = x @ w
+        if noise:
+            signal = signal + rng.normal(scale=noise, size=rows) * (signal.std() or 1.0)
         edges = np.quantile(signal, [i / classes for i in range(1, classes)])
         y = np.digitize(signal, edges)
-        assumptions.append(f"Target is a {classes}-way split of a linear signal with no added noise.")
+        assumptions.append(f"Target is a {classes}-way split of a linear signal (noise {noise}).")
         frame = pd.DataFrame(x, columns=cols)
         frame["target"] = y
     elif task_type == "regression":
         w = rng.normal(size=feats)
-        y = x @ w + rng.normal(scale=0.1, size=rows)
-        assumptions.append("Target is a linear combination of features plus light Gaussian noise.")
+        y = x @ w + rng.normal(scale=max(noise, 0.01), size=rows)
+        assumptions.append(f"Target is a linear combination of features plus Gaussian noise (scale {noise}).")
         frame = pd.DataFrame(x, columns=cols)
         frame["target"] = y
     elif task_type == "clustering":

@@ -84,7 +84,9 @@ $("investigate").addEventListener("click", () => run($("investigate"), async () 
 
 function renderPlan(inv) {
   const a = inv.analysis, p = inv.plan, f = inv.findings;
-  let h = `<h4>Goal</h4><p>${esc(a.goal)}</p>`;
+  let h = "";
+  if (f.summary) h += `<h4>Research synthesis</h4><div class="synth">${md(f.summary)}</div>`;
+  h += `<h4>Goal</h4><p>${esc(a.goal)}</p>`;
   h += `<h4>Compatible tasks</h4><div class="chips">` + p.candidate_tasks.map(t => `<span class="chip">${esc(t.task_type)}</span>`).join("") + `</div>`;
   h += `<h4>Assumptions</h4><ul class="clean">` + p.assumptions.map(x => `<li>${esc(x.text)} <span class="muted">(${esc(x.basis)})</span></li>`).join("") + `</ul>`;
   h += `<h4>Open unknowns</h4><ul class="clean">` + p.unknowns.map(u => `<li>${esc(u)}</li>`).join("") + `</ul>`;
@@ -243,8 +245,8 @@ function renderLlm() {
   if (!llmSnap) return;
   $("llm-provider").innerHTML = llmSnap.providers.map(p =>
     `<option value="${esc(p.name)}" ${p.name === llmSnap.provider ? "selected" : ""}>${esc(p.name)}${p.has_key ? "" : " (no key)"}</option>`).join("");
-  $("llm-model").value = llmSnap.model || "";
   setLlmStatus();
+  loadModels(llmSnap.provider);
 }
 function setLlmStatus() {
   const p = llmSnap.providers.find(x => x.name === $("llm-provider").value);
@@ -254,8 +256,8 @@ function setLlmStatus() {
 }
 $("llm-provider").addEventListener("change", () => {
   const p = llmSnap && llmSnap.providers.find(x => x.name === $("llm-provider").value);
-  if (p) $("llm-model").value = p.model || "";
   setLlmStatus();
+  loadModels($("llm-provider").value);
 });
 $("llm-apply").addEventListener("click", () => run($("llm-apply"), async () => {
   const prov = $("llm-provider").value, mdl = $("llm-model").value.trim();
@@ -264,3 +266,23 @@ $("llm-apply").addEventListener("click", () => run($("llm-apply"), async () => {
   renderLlm();
   toast(`LLM set to ${llmSnap.provider} · ${llmSnap.model}`);
 }));
+
+
+async function loadModels(prov) {
+  const sel = $("llm-model"), note = $("llm-models-note");
+  const pre = (llmSnap && llmSnap.providers.find(p => p.name === prov));
+  const current = (pre && pre.model) || (llmSnap && llmSnap.model) || "";
+  note.textContent = " · loading models\u2026";
+  sel.innerHTML = current ? `<option value="${esc(current)}" selected>${esc(current)}</option>` : "";
+  try {
+    const r = await api("/llm/models?provider=" + encodeURIComponent(prov));
+    let models = r.models || [];
+    if (models.length) {
+      if (current && !models.includes(current)) models = [current, ...models];
+      sel.innerHTML = models.map(m => `<option value="${esc(m)}" ${m === current ? "selected" : ""}>${esc(m)}</option>`).join("");
+      note.textContent = ` \u00b7 ${models.length} models live from ${prov}`;
+    } else {
+      note.textContent = ` \u00b7 no models (check ${prov} key in .env)`;
+    }
+  } catch { note.textContent = " \u00b7 couldn't fetch models"; }
+}

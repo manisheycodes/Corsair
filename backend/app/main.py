@@ -57,8 +57,17 @@ def _root():
     return RedirectResponse("/app/")
 
 
+class NoCacheStatic(StaticFiles):
+    # serve the UI with revalidation so an edited app.js / styles.css is never
+    # served stale from the browser cache
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return resp
+
+
 if FRONTEND_DIR.exists():
-    app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="app")
+    app.mount("/app", NoCacheStatic(directory=FRONTEND_DIR, html=True), name="app")
 
 
 @app.get("/providers", dependencies=[Depends(require_api_key)])
@@ -97,6 +106,12 @@ def set_llm_settings(provider: str | None = None, model: str | None = None):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return settings.snapshot()
+
+
+@app.get("/llm/models", dependencies=[Depends(require_api_key)])
+def llm_models(provider: str | None = None):
+    from . import providers
+    return {"provider": provider, "models": providers.list_models(provider)}
 
 
 def project_or_404(project_id: str):

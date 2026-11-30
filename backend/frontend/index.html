@@ -4,7 +4,7 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Corsair</title>
-  <link rel="stylesheet" href="styles.css"/>
+  <link rel="stylesheet" href="styles.css?v=2"/>
 </head>
 <body>
   <header class="top">
@@ -41,10 +41,10 @@
 
       <!-- LLM SETTINGS -->
       <section class="card" id="s-llm">
-        <div class="act-head"><h2>LLM</h2><span class="muted">switch provider &amp; model live · keys stay in .env</span></div>
+        <div class="act-head"><h2>LLM</h2><span class="muted">switch provider &amp; model live · keys stay in .env</span><span class="muted" id="llm-models-note"></span></div>
         <div class="row">
           <label>provider <select id="llm-provider"></select></label>
-          <label>model <input id="llm-model" spellcheck="false" style="min-width:260px"/></label>
+          <label>model <select id="llm-model" style="min-width:300px"></select></label>
           <button id="llm-apply">Apply</button>
         </div>
         <div id="llm-status" class="msg"></div>
@@ -122,6 +122,6 @@
 
   <footer>Corsair · a local autonomous ML/DL research application · runs offline</footer>
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

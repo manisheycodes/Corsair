@@ -112,7 +112,11 @@ def run_from_investigation(inv_id: str, modality: str = "ml", seed: int = 42,
     if inv is None:
         raise ValueError(f"Unknown investigation: {inv_id}")
     task = _pick_task(inv["plan"])
-    ds = make_synthetic(task, seed=seed, rows=rows)
+    from .calibrate import calibrate
+    spec = calibrate(inv["analysis"]["situation"], task)
+    ds = make_synthetic(task, seed=seed, rows=rows, feats=spec["n_features"], classes=spec["n_classes"],
+                        noise=spec["noise"], names=spec["feature_names"],
+                        note=spec["notes"] if spec.get("calibrated") else "")
     exp_store.save_dataset(ds)
     spec = ExperimentSpec(
         dataset_id=ds.id, task_type=task, target=None if task == "clustering" else "target",

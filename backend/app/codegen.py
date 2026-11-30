@@ -47,6 +47,9 @@ def generate(situation: str, task_type: str, target: str, columns: list[str]) ->
 
 
 def _run(script: str, data_path: str, artifact: Path, timeout: int):
+    import time
+    from . import trace
+    start = time.time()
     with tempfile.TemporaryDirectory() as work:
         script_path = Path(work) / "experiment.py"
         script_path.write_text(script)
@@ -54,7 +57,11 @@ def _run(script: str, data_path: str, artifact: Path, timeout: int):
             proc = subprocess.run([sys.executable, str(script_path), data_path, str(artifact)],
                                   capture_output=True, text=True, timeout=timeout, cwd=work)
         except subprocess.TimeoutExpired as exc:
+            trace.record("codegen_run", "python experiment.py (generated)", ms=round((time.time() - start) * 1000),
+                         ok=False, error="timeout", service="local-subprocess")
             return False, None, [f"timed out after {timeout}s", "stderr: " + (exc.stderr or "")[-1200:]]
+        trace.record("codegen_run", "python experiment.py (generated)", ms=round((time.time() - start) * 1000),
+                     ok=(proc.returncode == 0), service="local-subprocess", exit_code=proc.returncode)
         logs: list[str] = []
         if proc.stdout.strip():
             logs.append("stdout: " + proc.stdout[-1200:])

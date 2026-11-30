@@ -14,6 +14,9 @@ from .research_retrieval import tokens
 from .research_store import get_case, list_cases
 
 
+MIN_SIM = 0.30      # cosine floor: below this a case is not relevant enough to cite
+
+
 def ready() -> bool:
     return providers.embeddings_ready()
 
@@ -65,6 +68,8 @@ def semantic_search(query: str, task_type: str | None = None, limit: int = 5) ->
             continue
         vec = json.loads(row["vector"])
         cosine = sum(a * b for a, b in zip(qvec, vec))      # vectors are normalized
+        if cosine < MIN_SIM:                                 # too unrelated to cite
+            continue
         cterms = tokens(" ".join([case["title"], case["domain"], case["situation"],
                                   *case["models"], *case["features"]]))
         scored.append({"case": case, "relevance_score": round(cosine * 100),

@@ -102,6 +102,26 @@ def embed(texts: list[str]) -> list[list[float]]:
     return vectors
 
 
+def list_models(provider: str | None = None) -> list[str]:
+    """Fetch the models the active (or named) provider actually serves for this key."""
+    from . import settings, trace
+    key, base = settings.api_key(provider), settings.base_url(provider)
+    if not key:
+        return []
+    start = time.time()
+    try:
+        from openai import OpenAI
+        client = OpenAI(api_key=key, base_url=base)
+        ids = sorted({m.id for m in client.models.list().data})
+        trace.record("models", f"{provider or settings.provider()} · {len(ids)} models",
+                     ms=round((time.time() - start) * 1000), service=_host(base))
+        return ids
+    except Exception as exc:
+        trace.record("models", provider or settings.provider(), ms=round((time.time() - start) * 1000),
+                     ok=False, error=str(exc)[:200], service=_host(base))
+        return []
+
+
 def status() -> dict:
     return {
         "llm": llm_ready(),
