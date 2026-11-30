@@ -26,6 +26,8 @@ class DatasetRecord(BaseModel):
     provenance: Provenance
     assumptions: list[str] = Field(default_factory=list)
     seed: int | None = None         # set for synthetic data
+    target: str = ""                # label column of synthetic data; empty when unsupervised
+    schema_source: str = ""         # who shaped synthetic data: "llm" or "default"
     created_at: str = ""
 
 
