@@ -14,6 +14,7 @@ from . import db
 from .research_api import router as research_router
 from .agent_schema import InvestigationRequest
 from .agents_api import router as agents_router
+from .autopilot_api import router as autopilot_router
 from .experiments_api import router as experiments_router
 from .streams_api import router as streams_router
 from .reports_api import router as reports_router
@@ -49,6 +50,7 @@ app.include_router(agents_router, dependencies=[Depends(require_api_key)])
 app.include_router(experiments_router, dependencies=[Depends(require_api_key)])
 app.include_router(streams_router, dependencies=[Depends(require_api_key)])
 app.include_router(reports_router, dependencies=[Depends(require_api_key)])
+app.include_router(autopilot_router, dependencies=[Depends(require_api_key)])
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
