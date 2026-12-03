@@ -9,28 +9,57 @@ from __future__ import annotations
 
 import hashlib
 
-from . import agent_store, db, exp_store, stream_store
+from . import agent, agent_store, autopilot, db, exp_store, stream_store
 from .report_schema import ReportBundle, ReportSection
 
 
-def _sources(inv: dict | None) -> list[dict[str, str]]:
+def _sources(inv: dict | None, auto: dict | None = None) -> list[dict[str, str]]:
+    cites = [(c.get("title"), c.get("source_url")) for c in inv["plan"].get("citations", [])] if inv else []
+    run = agent.get_run(auto["agent_run_id"]) if auto else None
+    if run:
+        cites += [(s.get("title"), s.get("url")) for part in ("local", "web") for s in run["sources"].get(part, [])]
     out: list[dict[str, str]] = []
     seen: set[str] = set()
-    if inv:
-        for cite in inv["plan"].get("citations", []):
-            url = cite.get("source_url")
-            if url and url not in seen:
-                seen.add(url)
-                out.append({"title": cite.get("title", url), "url": url})
+    for title, url in cites:
+        if url and url not in seen:
+            seen.add(url)
+            out.append({"title": title or url, "url": url})
     return out
 
 
-def build_report(investigation_id=None, experiment_id=None, refine_id=None, stream_id=None) -> ReportBundle:
+def _autopilot_body(run: dict) -> str:
+    cfg = run["config"]
+    lines = [f"**Status:** {run['status']} · **seed:** {cfg['seed']} · "
+             f"**batches:** {cfg['batches']} x {cfg['rows']} rows · **stream scenario:** {cfg['scenario']}", ""]
+    pick = run.get("recommendation")
+    if pick:
+        lines += [f"**Recommended:** {pick['name']} (mean test skill {pick['mean_skill']}, {pick['confidence']})", ""]
+    means = (run.get("matrix") or {}).get("mean_skill", {})
+    lines.append("**Algorithms (each on a dataset designed for it):**")
+    for a in run["algorithms"]:
+        line = f"- {a['name']}"
+        if a.get("stand_in"):
+            line += f" (runs as {a['trainer']})"
+        line += f": {a['status']}"
+        if a.get("test"):
+            line += f" · test {a['test']['metric']} {a['test']['value']}, skill {a['test']['skill']}"
+        if means.get(a["key"]) is not None:
+            line += f" · mean skill across datasets {means[a['key']]}"
+        if a.get("reason"):
+            line += f" · {a['reason']}"
+        lines.append(line)
+    lines += ["", "All autopilot data is synthetic; scores do not establish real-world accuracy."]
+    return "\n".join(lines)
+
+
+def build_report(investigation_id=None, experiment_id=None, refine_id=None, stream_id=None,
+                 autopilot_id=None) -> ReportBundle:
     inv = agent_store.get(investigation_id) if investigation_id else None
     exp = exp_store.get_experiment(experiment_id) if experiment_id else None
     ref = stream_store.get_refinement(refine_id) if refine_id else None
     strm = stream_store.get_stream(stream_id) if stream_id else None
-    if not any([inv, exp, ref, strm]):
+    auto = autopilot.get(autopilot_id) if autopilot_id else None
+    if not any([inv, exp, ref, strm, auto]):
         raise ValueError("Nothing to report: provide at least one id")
 
     sections: list[ReportSection] = []
@@ -51,6 +80,12 @@ def build_report(investigation_id=None, experiment_id=None, refine_id=None, stre
         sections.append(ReportSection(title="Research & plan", body=body, items=plan.get("citations", [])))
         decisions = "\n".join(f"- **{d['step']}** — {d['detail']}" for d in inv["findings"]["decisions"])
         sections.append(ReportSection(title="Research decisions", body=decisions))
+
+    if auto:
+        situation = situation or auto["situation"]
+        if not inv:
+            title = "Corsair report — " + auto["goal"][:60]
+        sections.append(ReportSection(title="Autopilot", body=_autopilot_body(auto)))
 
     if exp:
         ds = exp_store.get_dataset(exp["dataset_id"]) or {}
@@ -99,11 +134,12 @@ def build_report(investigation_id=None, experiment_id=None, refine_id=None, stre
         sections.append(ReportSection(title="Stream behaviour", body=body))
 
     bundle = ReportBundle(
-        id=hashlib.sha256(f"{investigation_id}|{experiment_id}|{refine_id}|{stream_id}|{db.now()}".encode()).hexdigest()[:16],
+        id=hashlib.sha256(f"{investigation_id}|{experiment_id}|{refine_id}|{stream_id}|{autopilot_id}|{db.now()}"
+                          .encode()).hexdigest()[:16],
         created_at=db.now(), title=title, situation=situation,
         investigation_id=investigation_id, experiment_id=experiment_id,
-        refine_id=refine_id, stream_id=stream_id,
-        sections=sections, sources=_sources(inv),
+        refine_id=refine_id, stream_id=stream_id, autopilot_id=autopilot_id,
+        sections=sections, sources=_sources(inv, auto),
     )
     bundle.markdown = render_markdown(bundle)
     return bundle

@@ -21,6 +21,7 @@ class ReportBundle(BaseModel):
     experiment_id: str | None = None
     refine_id: str | None = None
     stream_id: str | None = None
+    autopilot_id: str | None = None
     sections: list[ReportSection] = Field(default_factory=list)
     sources: list[dict[str, str]] = Field(default_factory=list)
     markdown: str = ""
@@ -31,3 +32,4 @@ class ReportRequest(BaseModel):
     experiment_id: str | None = None
     refine_id: str | None = None
     stream_id: str | None = None
+    autopilot_id: str | None = None
