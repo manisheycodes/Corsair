@@ -212,6 +212,32 @@ def test_thin_rare_class_warns_without_dropping(env, monkeypatch):
     assert run["reports"][-1]["status"] == "warn" and "repaired" not in item
 
 
+def test_report_continues_from_the_recommended_model(env, monkeypatch):
+    from app import report_store, stream_store
+    from app.reports import build_report
+    from app.refinement import refine
+    source = agent.run_agent(SITUATION)
+    run = autopilot.execute(autopilot.create(source["id"], algorithms=[0], **CONFIG)["id"], executor=in_process)
+    exp = exp_store.get_experiment(run["recommendation"]["experiment_id"])
+    ds = exp_store.get_dataset(exp["dataset_id"])
+    assert ds["target"] and exp["task_type"] == run["task_type"]           # what steps 4 and 5 are handed
+    stream_store.initialize()
+    report_store.initialize()
+    ref = refine(exp["dataset_id"], exp["task_type"], ds["target"], seed=run["config"]["seed"],
+                 executor=in_process)
+    stream_store.save_refinement(ref)
+    bundle = build_report(autopilot_id=run["id"], experiment_id=exp["id"], refine_id=ref.id)
+    titles = [s.title for s in bundle.sections]
+    assert titles[0] == "Autopilot" and "Bounded refinement" in titles
+    assert run["recommendation"]["name"] in bundle.sections[0].body and "synthetic" in bundle.sections[0].body
+    assert bundle.autopilot_id == run["id"] and bundle.situation == SITUATION and "## Autopilot" in bundle.markdown
+
+    cited = {**source, "sources": {"local": [], "web": [{"title": "Credit risk study", "url": "https://example.org/risk"}]}}
+    monkeypatch.setattr(agent, "get_run", lambda rid: cited)
+    sourced = build_report(autopilot_id=run["id"])
+    assert sourced.sources == [{"title": "Credit risk study", "url": "https://example.org/risk"}]
+
+
 def test_cancel_and_restart_are_reported(env):
     source = agent.run_agent(SITUATION)
     run = autopilot.create(source["id"], **CONFIG)

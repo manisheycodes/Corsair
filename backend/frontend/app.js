@@ -86,7 +86,7 @@ $("investigate").addEventListener("click", () => run($("investigate"), async () 
   renderAgent(S.agent);
   setupAuto(S.agent);
   const inv = await api("/research/investigate", body);
-  S.inv = inv; renderPlan(inv); $("s-train").classList.remove("locked"); unlock("s-auto");
+  S.inv = inv; renderPlan(inv); unlock("s-auto");
 }));
 
 // The run answers in one response, so the terminal follows its trace entries meanwhile.
@@ -217,6 +217,7 @@ async function pollAuto() {
     if (s.status !== "running" && s.log.length < 500) {
       clearInterval(autoTimer); autoTimer = null;
       $("auto-stop").disabled = true; planAuto();
+      await continueFromAuto(s);
     }
   } catch { } finally { autoBusy = false; }
 }
@@ -296,52 +297,31 @@ $("auto-result").addEventListener("click", async (e) => {
   } catch (err) { toast(err.message); }
 });
 
-// ---- 3. data + train ----
-$("train").addEventListener("click", () => run($("train"), async () => {
-  if (!S.inv) return toast("Investigate a situation first.");
-  const exp = await api("/experiments/from-investigation/" + S.inv.id, {
-    modality: $("modality").value, seed: +$("seed").value, rows: +$("rows").value,
-  });
-  S.exp = exp;
-  let ds = null; try { ds = await api("/experiments/datasets/" + exp.dataset_id); } catch { }
-  S.ds = ds;
-  renderTrain(exp, ds);
-  if (exp.task_type === "clustering") toast("Trained a clustering model — refinement & streaming need labels, so steps 4–5 are skipped.");
-  else { unlock("s-refine"); }
-  unlock("s-report");
-}));
-
-function renderTrain(e, ds) {
-  const okc = e.status === "completed" ? "good" : (e.status === "failed" ? "bad" : "warn");
-  let h = `<div class="kv"><span class="pill ${okc}"><b>${esc(e.status)}</b></span>`;
-  h += `<span class="pill">task <b>${esc(e.task_type)}</b></span>`;
-  h += `<span class="pill">modality <b>${esc(e.modality)}</b></span>`;
-  h += `<span class="pill">seed <b>${e.seed}</b></span>`;
-  h += `<span class="pill">data version <b>${esc(e.data_version)}</b></span>`;
-  h += `<span class="pill">budget <b>${e.budget.timeout_s}s</b></span></div>`;
-  if (ds && ds.schema_source) {
-    h += `<div class="kv"><span class="pill">target <b>${esc(ds.target || "none")}</b></span><span class="pill">columns <b>${esc(ds.cols)}</b></span>${schemaPill(ds.schema_source)}</div>`;
+// ---- hand-off: steps 4-6 continue with the autopilot's recommended model ----
+async function continueFromAuto(s) {
+  S.exp = S.ds = S.refine = S.stream = null;
+  ["out-refine", "out-stream", "out-report"].forEach(id => { $(id).innerHTML = ""; });
+  if (s.status === "completed") unlock("s-report");
+  const pick = s.recommendation;
+  if (!pick || !pick.experiment_id) { $("refine-from").textContent = "No recommended model to continue with."; return; }
+  S.exp = await api("/experiments/" + pick.experiment_id);
+  try { S.ds = await api("/experiments/datasets/" + S.exp.dataset_id); } catch { }
+  if (S.exp.task_type === "clustering") {
+    $("refine-from").textContent = `${pick.name} is a clustering model; refinement and streaming need labels, so steps 4 and 5 are skipped.`;
+    return;
   }
-  const board = (e.metrics && e.metrics.leaderboard) || [];
-  if (board.length) {
-    h += `<h4>Leaderboard</h4><table><tr><th>model</th><th>metric</th><th>score</th></tr>` +
-      board.slice(0, 8).map(r => `<tr><td>${esc(r.model)}</td><td>${esc(r.metric || "")}</td><td>${esc(r.score)}</td></tr>`).join("") + `</table>`;
-  }
-  if (ds && ds.assumptions && ds.assumptions.length) {
-    h += `<h4>Data (${esc(ds.kind)}) — provenance</h4><div class="kv"><span class="pill">source <b>${esc(ds.provenance.source)}</b></span><span class="pill">license <b>${esc(ds.provenance.license)}</b></span></div>`;
-    h += `<ul class="clean">` + ds.assumptions.map(a => `<li>${esc(a)}</li>`).join("") + `</ul>`;
-  }
-  if (e.logs && e.logs.length) h += `<h4>Run logs</h4><div class="logbox">${esc(e.logs.join("\n"))}</div>`;
-  if (e.reason) h += `<p class="muted">${esc(e.reason)}</p>`;
-  $("out-train").innerHTML = h;
+  $("refine-from").textContent = `Continues with ${pick.name} on its own training data (${S.ds ? S.ds.rows + " rows, target " + targetName() : "dataset " + S.exp.dataset_id}).`;
+  $("s-refine").classList.remove("locked");
 }
+
+const autoSeed = () => (S.auto && S.auto.config ? S.auto.config.seed : +$("auto-seed").value);
 
 // ---- 4. refine ----
 const targetName = () => (S.ds && S.ds.target) || "target";
 $("refine").addEventListener("click", () => run($("refine"), async () => {
-  if (!S.exp) return toast("Train a model first.");
+  if (!S.exp) return toast("Run the autopilot first.");
   const ref = await api("/streams/refine", {
-    dataset_id: S.exp.dataset_id, task_type: S.exp.task_type, target: targetName(), seed: +$("seed").value,
+    dataset_id: S.exp.dataset_id, task_type: S.exp.task_type, target: targetName(), seed: autoSeed(),
   });
   S.refine = ref; renderRefine(ref); unlock("s-stream");
 }));
@@ -363,7 +343,7 @@ $("stream").addEventListener("click", () => run($("stream"), async () => {
   if (!S.refine) return toast("Refine first.");
   const st = await api("/streams/run", {
     refine_id: S.refine.id, task_type: S.exp.task_type, target: targetName(),
-    scenario_name: $("scenario").value, seed: +$("seed").value,
+    scenario_name: $("scenario").value, seed: autoSeed(),
   });
   S.stream = st; renderStream(st);
 }));
@@ -390,6 +370,7 @@ function renderStream(s) {
 $("report").addEventListener("click", () => run($("report"), async () => {
   const body = {};
   if (S.inv) body.investigation_id = S.inv.id;
+  if (S.auto && S.auto.status !== "running") body.autopilot_id = S.auto.id;
   if (S.exp) body.experiment_id = S.exp.id;
   if (S.refine) body.refine_id = S.refine.id;
   if (S.stream) body.stream_id = S.stream.id;

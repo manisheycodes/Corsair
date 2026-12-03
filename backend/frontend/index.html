@@ -67,8 +67,8 @@
 
       <!-- AUTOPILOT -->
       <section class="card step locked" id="s-auto">
-        <h2>Autopilot</h2>
-        <p class="muted">Approve once. The agent designs a dataset for each algorithm, generates it in batches, checks it, trains, reviews, cross-checks, streams and reports after every phase. Steps 3 to 6 below stay available to run by hand.</p>
+        <h2>3 · Autopilot</h2>
+        <p class="muted">Approve once. The agent designs a dataset for each algorithm, generates it in batches, checks it, trains, reviews, cross-checks, streams and reports after every phase. Steps 4 to 6 continue with the recommended model.</p>
         <div id="auto-algos" class="auto-algos"></div>
         <div class="row">
           <label>rows per batch <input id="auto-rows" type="number" value="300" min="30" max="5000" class="num"/></label>
@@ -95,25 +95,11 @@
         </div>
       </section>
 
-      <!-- DATA + TRAIN -->
-      <section class="card step locked" id="s-train">
-        <h2>3 · Data &amp; training</h2>
-        <p class="muted">Generate a seeded synthetic dataset from the plan and train it in isolation — reproducible, budgeted, logged.</p>
-        <div class="row">
-          <label>modality
-            <select id="modality"><option value="ml">ML (AutoML search)</option><option value="dl">DL (MLP)</option></select>
-          </label>
-          <label>seed <input id="seed" type="number" value="42" class="num"/></label>
-          <label>rows <input id="rows" type="number" value="300" class="num"/></label>
-          <button id="train">Generate &amp; train</button>
-        </div>
-        <div id="out-train" class="out"></div>
-      </section>
-
       <!-- REFINE -->
       <section class="card step locked" id="s-refine">
         <h2>4 · Bounded refinement</h2>
         <p class="muted">Reserve an untouched eval split, try declared strategies, keep the best — every attempt logged, stop by budget / attempts / no-improvement.</p>
+        <div id="refine-from" class="muted"></div>
         <button id="refine">Refine</button>
         <div id="out-refine" class="out"></div>
       </section>
@@ -140,7 +126,7 @@
       <!-- REPORT -->
       <section class="card step locked" id="s-report">
         <h2>6 · Cited report</h2>
-        <p class="muted">One bundle: research, data, training, refinement, stream — with sources. Export it.</p>
+        <p class="muted">One bundle: research, autopilot, training, refinement, stream — with sources. Export it.</p>
         <div class="row">
           <button id="report">Build report</button>
           <button id="dl-md" class="ghost" disabled>Download .md</button>
@@ -154,6 +140,6 @@
 
   <footer>Corsair · a local autonomous ML/DL research application · runs offline</footer>
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

@@ -13,7 +13,7 @@ router = APIRouter(prefix="/reports", tags=["Reports"])
 def create(payload: ReportRequest):
     try:
         bundle = build_report(payload.investigation_id, payload.experiment_id,
-                              payload.refine_id, payload.stream_id)
+                              payload.refine_id, payload.stream_id, payload.autopilot_id)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     report_store.save(bundle)
