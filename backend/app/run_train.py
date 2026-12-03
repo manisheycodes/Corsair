@@ -41,7 +41,8 @@ def run(job: dict) -> dict:
     if modality == "ml":
         from .ml import train
         return train(Path(path), job.get("target"), job["task_type"],
-                     job.get("metric"), Path(job["artifact"]), {})
+                     job.get("metric"), Path(job["artifact"]),
+                     {"models": job.get("models"), "wide": job.get("wide", False)})
     if modality == "dl":
         from .dl import train_dl
         return train_dl(Path(path), job.get("target"), job["task_type"],

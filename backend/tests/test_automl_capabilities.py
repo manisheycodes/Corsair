@@ -120,7 +120,7 @@ def test_each_candidate_has_a_bounded_hyperparameter_search_space():
         "gradient_boosting", "hist_gradient_boosting", "support_vector_machine", "k_nearest_neighbors",
     }
     assert set(regression) == {
-        "ridge", "decision_tree", "random_forest", "extra_trees", "adaboost",
+        "linear_regression", "ridge", "decision_tree", "random_forest", "extra_trees", "adaboost",
         "gradient_boosting", "hist_gradient_boosting", "support_vector_regression", "k_nearest_neighbors",
     }
     assert all(candidate.parameter_grid for candidate in [*classification.values(), *regression.values()])

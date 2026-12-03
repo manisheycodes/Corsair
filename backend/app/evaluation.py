@@ -43,6 +43,31 @@ def score_artifact(artifact_path, eval_frame: pd.DataFrame, target: str,
     return metric, value
 
 
+def skill(pred, truth, train_truth, task_type: str) -> dict:
+    """How far a model beats a naive guess learned from the training labels.
+
+    0 means no better than guessing, 1 is perfect. Classification uses macro F1,
+    so a rare class cannot be ignored; regression uses mean absolute error.
+    """
+    import numpy as np
+    from sklearn.metrics import f1_score
+
+    pred, truth, train_truth = np.asarray(pred), np.asarray(truth), np.asarray(train_truth)
+    if task_type == "classification":
+        values, counts = np.unique(train_truth, return_counts=True)
+        guess = np.full(len(truth), values[counts.argmax()])
+        labels = np.unique(np.concatenate([truth, train_truth]))
+        score, base = (float(f1_score(truth, p, labels=labels, average="macro", zero_division=0))
+                       for p in (pred, guess))
+        value = (score - base) / (1 - base) if base < 1 else 0.0
+        return {"metric": "macro_f1", "value": round(score, 4), "baseline": round(base, 4),
+                "accuracy": round(float((pred == truth).mean()), 4), "skill": round(value, 4)}
+    score = float(np.abs(pred - truth).mean())
+    base = float(np.abs(np.median(train_truth) - truth).mean())
+    return {"metric": "mae", "value": round(score, 4), "baseline": round(base, 4),
+            "skill": round(1 - score / base, 4) if base else 0.0}
+
+
 def better(candidate: float, incumbent: float, metric: str) -> bool:
     if HIGHER_IS_BETTER.get(metric, True):
         return candidate > incumbent

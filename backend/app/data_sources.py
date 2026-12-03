@@ -135,19 +135,39 @@ def _typed(values: np.ndarray, kind: str):
     return values
 
 
+STRUCTURES = {"linear": "a linear signal", "threshold": "step-like rules with an interaction",
+              "interaction": "columns whose effects depend on each other", "smooth": "a smooth non-linear signal"}
+
+
+def _signal(x: np.ndarray, w: np.ndarray, structure: str, rng: np.random.Generator) -> np.ndarray:
+    """The hidden rule behind a target: a straight line, step-like rules, or smooth curves."""
+    if structure == "threshold":
+        cuts = rng.normal(scale=0.5, size=x.shape[1])
+        return 2 * ((x > cuts) @ w) + 1.5 * np.sign(x[:, 0] * x[:, 1])
+    if structure == "interaction":
+        return 0.5 * (x @ w) + (x[:, :-1] * x[:, 1:]) @ w[1:]
+    if structure == "smooth":
+        return np.sin(1.5 * x) @ w + 0.5 * (x[:, :2] ** 2).sum(axis=1)
+    return x @ w
+
+
 def make_synthetic(task_type: str, seed: int = 42, rows: int = 300, feats: int = 6,
                    classes: int = 3, noise: float | None = None, names: list[str] | None = None,
                    note: str = "", out_dir: Path | None = None, target: str = "target",
                    balance: list[float] | None = None, columns: list[dict] | None = None,
-                   source: str = "default") -> DatasetRecord:
+                   source: str = "default", structure: str = "linear",
+                   concept_seed: int | None = None) -> DatasetRecord:
     """Generate a seeded, documented synthetic tabular dataset.
 
     `names`, `noise` and `note` come from AI calibration when available; otherwise
     the deterministic defaults apply. An agent-designed schema also supplies the
-    `target` name, the class `balance` and typed `columns`.
+    `target` name, the class `balance` and typed `columns`. `structure` picks the
+    hidden rule; a fixed `concept_seed` makes batches with different seeds follow
+    the same rule, so they can be combined or held out from each other.
     """
     out_dir = out_dir or UPLOAD_DIR
     rng = np.random.default_rng(seed)
+    concept = rng if concept_seed is None else np.random.default_rng(concept_seed)
     noise = 0.1 if noise is None else float(noise)
     target = "" if task_type == "clustering" else (target or "target")
     clean = [str(n) for n in (names or []) if str(n).strip()]
@@ -168,8 +188,8 @@ def make_synthetic(task_type: str, seed: int = 42, rows: int = 300, feats: int =
                            + (" Typed columns: " + ", ".join(typed) + "." if typed else ""))
 
     if task_type == "classification":
-        w = rng.normal(size=feats)
-        signal = x @ w
+        w = concept.normal(size=feats)
+        signal = _signal(x, w, structure, concept)
         if noise:
             signal = signal + rng.normal(scale=noise, size=rows) * (signal.std() or 1.0)
         if balance and len(balance) == classes:
@@ -179,17 +199,17 @@ def make_synthetic(task_type: str, seed: int = 42, rows: int = 300, feats: int =
         else:
             edges = np.quantile(signal, [i / classes for i in range(1, classes)])
             y = np.digitize(signal, edges)
-        assumptions.append(f"Target is a {classes}-way split of a linear signal (noise {noise}).")
+        assumptions.append(f"Target is a {classes}-way split of {STRUCTURES[structure]} (noise {noise}).")
         frame = pd.DataFrame(x, columns=cols)
         frame[target] = y
     elif task_type == "regression":
-        w = rng.normal(size=feats)
-        y = x @ w + rng.normal(scale=max(noise, 0.01), size=rows)
-        assumptions.append(f"Target is a linear combination of features plus Gaussian noise (scale {noise}).")
+        w = concept.normal(size=feats)
+        y = _signal(x, w, structure, concept) + rng.normal(scale=max(noise, 0.01), size=rows)
+        assumptions.append(f"Target follows {STRUCTURES[structure]} plus Gaussian noise (scale {noise}).")
         frame = pd.DataFrame(x, columns=cols)
         frame[target] = y
     elif task_type == "clustering":
-        centers = rng.normal(scale=6.0, size=(classes, feats))
+        centers = concept.normal(scale=6.0, size=(classes, feats))
         idx = rng.integers(0, classes, size=rows)
         x = centers[idx] + rng.normal(scale=1.0 + noise, size=(rows, feats))
         assumptions.append(f"{classes} Gaussian blobs; no target column (unsupervised, noise {noise}).")
@@ -204,7 +224,8 @@ def make_synthetic(task_type: str, seed: int = 42, rows: int = 300, feats: int =
             frame[col] = _typed(((frame[col] - frame[col].mean()) / spread).to_numpy(), kind)
 
     # A schema-specific suffix keeps one design from overwriting another's file.
-    shape = json.dumps([feats, classes, noise, cols, target, balance, types], sort_keys=True)
+    shape = json.dumps([feats, classes, noise, cols, target, balance, types, structure, concept_seed],
+                       sort_keys=True)
     tag = hashlib.sha256(shape.encode()).hexdigest()[:8]
     out_dir.mkdir(parents=True, exist_ok=True)
     dest = out_dir / f"synthetic-{task_type}-{seed}-{rows}-{tag}.csv"

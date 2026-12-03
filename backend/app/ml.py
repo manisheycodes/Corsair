@@ -11,7 +11,7 @@ from sklearn.pipeline import Pipeline
 from .diagnostics import analyze_data_risks
 from .clustering import cluster_search_spaces, evaluate_clustering, iter_cluster_candidates, summarize_clusters
 from .feature_engineering import prepare_features
-from .search import candidate_search_spaces, public_parameters
+from .search import public_parameters, select_candidates
 from .validation import build_validation_setup, resolve_metric
 
 
@@ -102,7 +102,7 @@ def read_table(path: Path) -> pd.DataFrame:
 def train(path: Path, target: str | None, task_type: str, metric: str | None, artifact_path: Path, spec: dict | None = None) -> dict:
     frame = read_table(path).copy()
     if task_type == "clustering":
-        return _train_clustering(frame, artifact_path)
+        return _train_clustering(frame, artifact_path, (spec or {}).get("models"))
     if not target:
         raise ValueError("A target column is required for classification or regression")
     frame = frame.dropna(subset=[target])
@@ -110,7 +110,7 @@ def train(path: Path, target: str | None, task_type: str, metric: str | None, ar
     frame = validation.frame
     x, preprocess, feature_engineering = prepare_features(frame, target, validation.excluded_features)
     y = frame[target]
-    candidates = candidate_search_spaces(task_type)
+    candidates = select_candidates(task_type, (spec or {}).get("models"), bool((spec or {}).get("wide")))
     metric, scoring, metric_direction = resolve_metric(task_type, metric)
     cv = validation.cv
     results = []
@@ -153,13 +153,15 @@ def train(path: Path, target: str | None, task_type: str, metric: str | None, ar
     return {"primary_metric": metric, "metric_direction": metric_direction, "leaderboard": results, "best_model": best_name, "best_parameters": winning_result["best_parameters"], "artifact": str(artifact_path.name), "rows_used": len(frame), "features_used": x.columns.tolist(), "feature_engineering": feature_engineering, "validation": {"method": validation.method, "folds": validation.folds}, "search": {"method": "exhaustive_grid_search", "total_configurations_evaluated": sum(result["configurations_evaluated"] for result in results), "selection_note": "Scores used for tuning and ranking share the same cross-validation splits; use an external test set for an unbiased final estimate."}, "random_seed": 42, "model_card": model_card}
 
 
-def _train_clustering(frame: pd.DataFrame, artifact_path: Path) -> dict:
+def _train_clustering(frame: pd.DataFrame, artifact_path: Path, models: list[str] | None = None) -> dict:
     x, preprocess, feature_engineering = prepare_features(frame, None)
     if len(frame) < 3:
         raise ValueError("At least 3 rows are needed to form and evaluate clusters")
     best_by_model: dict[str, dict] = {}
     best_labels_by_model: dict[str, object] = {}
     for name, estimator, parameters in iter_cluster_candidates():
+        if models and name not in models:
+            continue
         pipeline = Pipeline([("preprocess", preprocess), ("model", estimator)])
         try:
             labels = pipeline.fit_predict(x)
