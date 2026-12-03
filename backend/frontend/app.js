@@ -6,7 +6,7 @@ const el = (html) => { const d = document.createElement("div"); d.innerHTML = ht
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const href = (u) => /^https?:\/\//i.test(String(u || "")) ? esc(u) : "#";      // sources are untrusted
 
-const S = { agent: null, inv: null, exp: null, ds: null, refine: null, stream: null, report: null };
+const S = { agent: null, auto: null, inv: null, exp: null, ds: null, refine: null, stream: null, report: null };
 
 function base() { return $("base").value.replace(/\/+$/, ""); }
 function key() { return $("key").value.trim(); }
@@ -84,8 +84,9 @@ $("investigate").addEventListener("click", () => run($("investigate"), async () 
   S.inv = null;
   S.agent = await runAgent(body);
   renderAgent(S.agent);
+  setupAuto(S.agent);
   const inv = await api("/research/investigate", body);
-  S.inv = inv; renderPlan(inv); unlock("s-train");
+  S.inv = inv; renderPlan(inv); $("s-train").classList.remove("locked"); unlock("s-auto");
 }));
 
 // The run answers in one response, so the terminal follows its trace entries meanwhile.
@@ -163,6 +164,137 @@ function renderPlan(inv) {
   h += `<h4>Decision log</h4><ul class="clean">` + f.decisions.map(d => `<li><b>${esc(d.step)}</b> — ${esc(d.detail)}</li>`).join("") + `</ul>`;
   $("out-plan").innerHTML = h;
 }
+
+// ---- autopilot ----
+const PHASES = { schemas: "schemas", generate: "generate", validate: "validate", train: "train", review: "review", crosscheck: "cross-check", stream: "stream", report: "report" };
+let autoTimer = null, autoSeq = 0;
+
+function setupAuto(r) {
+  if (autoTimer) return;                       // a run in progress keeps its own view
+  $("auto-algos").innerHTML = r.algorithms.map((a, i) =>
+    `<label class="chk"><input type="checkbox" data-algo="${i}" checked/> ${esc(a.name)} <span class="muted">${esc(a.family)}</span></label>`).join("");
+  $("out-auto").classList.add("hidden");
+  planAuto();
+}
+
+const autoPicks = () => [...document.querySelectorAll("#auto-algos input:checked")].map(x => +x.dataset.algo);
+
+function planAuto() {
+  const n = autoPicks().length, rows = +$("auto-rows").value, b = +$("auto-batches").value;
+  $("auto-plan").textContent = n ? `${n} dataset${n > 1 ? "s" : ""}, each with ${b} training batch${b > 1 ? "es" : ""} of ${rows} rows (${rows * b}) plus a validation and a test batch of ${rows}.` : "Choose at least one algorithm.";
+  $("auto-go").disabled = !n || !!autoTimer;
+}
+["auto-rows", "auto-batches", "auto-algos"].forEach(id => $(id).addEventListener("input", planAuto));
+
+$("auto-go").addEventListener("click", () => run($("auto-go"), async () => {
+  if (!S.agent) return toast("Investigate a situation first.");
+  S.auto = await api("/autopilot/start", {
+    agent_run_id: S.agent.id, rows: +$("auto-rows").value, batches: +$("auto-batches").value,
+    seed: +$("auto-seed").value, scenario: $("auto-scenario").value, algorithms: autoPicks(),
+  });
+  autoSeq = 0;
+  $("auto-log").innerHTML = ""; $("auto-result").innerHTML = ""; $("auto-reports").innerHTML = "";
+  $("out-auto").classList.remove("hidden");
+  $("auto-stop").disabled = false;
+  autoTimer = setInterval(pollAuto, 1000);
+  pollAuto();
+}).then(planAuto));
+
+$("auto-stop").addEventListener("click", () => run($("auto-stop"), async () => {
+  if (S.auto) await api(`/autopilot/${S.auto.id}/cancel`, {}, "POST");
+  toast("Stopping after the current step.");
+}));
+
+let autoBusy = false;
+async function pollAuto() {
+  if (autoBusy || !S.auto) return;             // a slow reply must not overlap the next poll
+  autoBusy = true;
+  try {
+    const s = await api(`/autopilot/${S.auto.id}?after=${autoSeq}`);
+    S.auto = s;
+    autoLog(s.log);
+    renderAuto(s);
+    if (s.status !== "running" && s.log.length < 500) {
+      clearInterval(autoTimer); autoTimer = null;
+      $("auto-stop").disabled = true; planAuto();
+    }
+  } catch { } finally { autoBusy = false; }
+}
+
+const LOGMARK = { cmd: "$", out: " ", ok: "\u2713", warn: "!", err: "\u2717", think: "?", phase: "#" };
+function autoLog(lines) {
+  if (!lines.length) return;
+  const box = $("auto-log"), pinned = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.insertAdjacentHTML("beforeend", lines.map(l =>
+    `<div class="log-row log-${esc(l.kind)}"><span class="term-mark">${LOGMARK[l.kind] || ""}</span>`
+    + (l.algorithm ? `<span class="log-algo">${esc(l.algorithm)}</span>` : "") + `<span class="term-detail">${esc(l.text)}</span></div>`).join(""));
+  autoSeq = lines[lines.length - 1].seq;
+  if (pinned) box.scrollTop = box.scrollHeight;
+}
+
+function renderAuto(s) {
+  const done = Object.fromEntries(s.reports.map(r => [r.phase, r]));
+  $("auto-phases").innerHTML = Object.keys(PHASES).map(p => {
+    const state = done[p] ? (done[p].status === "ok" ? "good" : "warn") : (s.status === "running" && s.phase === p ? "active" : "");
+    return `<span class="pill ${state}">${PHASES[p]}</span>`;
+  }).join("") + `<span class="pill ${s.status === "completed" ? "good" : s.status === "running" ? "" : "bad"}"><b>${esc(s.status)}</b></span>`;
+  $("auto-result").innerHTML = autoResult(s);
+  // only append new phase cards, so an open one is not redrawn under the reader
+  const shown = $("auto-reports").children.length;
+  s.reports.slice(shown).forEach(r => $("auto-reports").insertAdjacentHTML("beforeend", phaseCard(r)));
+}
+
+function autoResult(s) {
+  let h = s.error ? `<p class="bad">${esc(s.error)}</p>` : "";
+  const name = Object.fromEntries(s.algorithms.map(a => [a.key, a.name]));
+  if (s.recommendation) {
+    const r = s.recommendation;
+    h += `<div class="kv"><span class="pill good">recommended <b>${esc(r.name)}</b></span><span class="pill">mean test skill <b>${r.mean_skill}</b></span><span class="pill ${r.confidence === "clear" ? "good" : "warn"}">margin <b>${esc(r.confidence)}</b></span></div>`;
+  }
+  if (s.summary) h += `<div class="synth">${md(s.summary)}</div>`;
+  if (s.matrix) {
+    h += `<h4>Test skill: algorithm by dataset</h4><div class="schema-wrap"><table><tr><th>algorithm</th>` + s.matrix.rows.map(k => `<th>${esc(name[k])} data</th>`).join("") + `<th>mean</th></tr>`;
+    h += s.matrix.rows.map(k => `<tr class="${s.recommendation && s.recommendation.key === k ? "kept" : ""}"><td>${esc(name[k])}</td>`
+      + s.matrix.rows.map(o => `<td>${s.matrix.cells[k][o] ? s.matrix.cells[k][o].skill : "\u2014"}</td>`).join("") + `<td><b>${s.matrix.mean_skill[k] == null ? "\u2014" : s.matrix.mean_skill[k]}</b></td></tr>`).join("") + `</table></div>`;
+    h += `<p class="muted">0 is no better than guessing, 1 is perfect. Each column is the dataset shaped for that algorithm, so the mean is the fair comparison.</p>`;
+  }
+  const ready = s.algorithms.filter(a => a.data);
+  if (ready.length) {
+    h += `<h4>Datasets</h4><div class="schema-wrap"><table><tr><th>algorithm</th><th>columns</th><th>input layer</th><th>rows</th><th>status</th><th>download</th></tr>` + ready.map(a =>
+      `<tr><td>${esc(a.name)}${a.stand_in ? ` <span class="muted">runs as ${esc(a.trainer)}</span>` : ""}</td><td>${a.schema.n_features} <span class="muted">${esc(a.schema.structure)}</span></td>`
+      + `<td>${a.input_layer ? `${a.input_layer.raw_columns} \u2192 ${a.input_layer.encoded_width}` : "\u2014"}</td><td>${a.data.train.rows}</td><td>${esc(a.status)}</td>`
+      + `<td>${["train", "validation", "test"].map(p => `<button class="ghost small" data-csv="${esc(a.key)}/${p}">${p}</button>`).join(" ")}</td></tr>`).join("") + `</table></div>`;
+  }
+  if (s.has_report) h += `<div class="row"><button id="auto-md" class="ghost">Download report .md</button></div>`;
+  return h;
+}
+
+function phaseCard(r) {
+  const failed = r.checks.filter(c => !c.ok).length;
+  let h = `<details class="phase"><summary><span class="pill ${r.status === "ok" ? "good" : "warn"}">${esc(r.title)}</span> ${esc(r.summary)}</summary>`;
+  h += `<h4>What I did</h4><ul class="clean">${r.did.map(d => `<li>${esc(d)}</li>`).join("")}</ul>`;
+  if (r.input_layers) {
+    h += `<h4>Input layer</h4><div class="schema-wrap"><table><tr><th>algorithm</th><th>shape</th><th>numeric</th><th>categorical</th><th>datetime</th><th>excluded</th></tr>` + Object.entries(r.input_layers).map(([n, l]) =>
+      `<tr><td>${esc(n)}</td><td class="mono">${esc(l.shape)}</td><td>${esc(l.numeric.join(", ") || "\u2014")}</td><td>${esc(l.categorical.join(", ") || "\u2014")}</td><td>${esc(l.datetime.join(", ") || "\u2014")}</td><td>${esc(l.excluded.join(", ") || "\u2014")}</td></tr>`).join("") + `</table></div>`;
+  }
+  if (r.checks.length) h += `<h4>Checks (${r.checks.length - failed} of ${r.checks.length} passed)</h4><ul class="clean">${r.checks.map(c => `<li class="${c.ok ? "" : "bad"}">${c.ok ? "\u2713" : "\u2717"} ${esc(c.name)} <span class="muted">${esc(c.detail)}</span></li>`).join("")}</ul>`;
+  h += `<h4>Decision</h4><p>${esc(r.decision)}</p>`;
+  h += `<h4>Please check</h4><ul class="clean">${r.please_check.map(p => `<li>${esc(p)}</li>`).join("")}</ul>`;
+  return h + `<p class="muted">written by ${esc(r.written_by)} \u00b7 ${r.ms}ms</p></details>`;
+}
+
+$("auto-result").addEventListener("click", async (e) => {
+  const csv = e.target.dataset && e.target.dataset.csv;
+  try {
+    if (csv) {
+      const r = await fetch(`${base()}/autopilot/${S.auto.id}/data/${csv}`, { headers: { "X-API-Key": key() } });
+      if (!r.ok) throw new Error("Dataset not found");
+      download(csv.replace("/", "-") + ".csv", await r.text(), "text/csv");
+    } else if (e.target.id === "auto-md") {
+      download(`corsair-autopilot-${S.auto.id}.md`, (await api(`/autopilot/${S.auto.id}/report`)).markdown, "text/markdown");
+    }
+  } catch (err) { toast(err.message); }
+});
 
 // ---- 3. data + train ----
 $("train").addEventListener("click", () => run($("train"), async () => {
@@ -291,7 +423,7 @@ $("dl-json").addEventListener("click", () => { if (S.report) download(`corsair-r
 let traceTimer = null;
 function startTrace() { if (traceTimer) return; pollTrace(); traceTimer = setInterval(pollTrace, 2500); }
 async function pollTrace() { try { renderTrace(await api("/trace?limit=60")); } catch { } }
-const KCLS = { llm: "k-llm", web_search: "k-web", web_fetch: "k-web", embed: "k-emb", codegen_run: "k-code", agent: "k-emb", calibrate: "k-code" };
+const KCLS = { llm: "k-llm", web_search: "k-web", web_fetch: "k-web", embed: "k-emb", codegen_run: "k-code", agent: "k-emb", autopilot: "k-emb", calibrate: "k-code" };
 function renderTrace(items) {
   const box = $("act-list");
   if (!items || !items.length) { box.innerHTML = '<div class="muted">No external calls yet. LLM, web search, page fetches and embeddings show here as they happen.</div>'; return; }
