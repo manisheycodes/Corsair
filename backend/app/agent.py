@@ -19,6 +19,7 @@ import time
 from urllib.parse import urlsplit
 
 from . import db, providers
+from .algorithms import trainable
 from .analysis import VALID_TASKS, _heuristic_analyze, _json
 from .calibrate import DEFAULT
 from .research_retrieval import search_cases
@@ -58,7 +59,7 @@ FUSE = (
 )
 ALGORITHMS = (
     "You choose algorithms that can be trained from scratch on tabular rows. Respond with ONLY a JSON object {algorithms: [...]} holding exactly "
-    "3 distinct entries from at least two families, each {name, family, why (one sentence specific to this "
+    "3 distinct entries from at least two families, taken from the trainable list, each {name, family, why (one sentence specific to this "
     "situation), strengths (array of 2 short strings), watch_out (one sentence), "
     "key_params (array of 2-3 strings such as 'max_depth=6')}."
 )
@@ -370,7 +371,8 @@ def run_agent(situation: str, allow_online: bool = False, has_dataset: bool = Fa
 
     def pick() -> tuple[list[dict], int]:
         return _clean_algorithms(_json(providers.llm_complete(
-            ALGORITHMS, f"Situation: {situation}\nTask: {task}\nBriefing:\n{briefing[:3000]}\nJSON only.",
+            ALGORITHMS, f"Situation: {situation}\nTask: {task}\n"
+                        f"Trainable: {', '.join(trainable(executable_task(task)))}\nBriefing:\n{briefing[:3000]}\nJSON only.",
             max_tokens=2000)), task)
 
     algorithms, _ = step("algorithms", pick if llm else None,

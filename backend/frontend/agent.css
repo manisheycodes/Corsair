@@ -30,3 +30,23 @@
 
 .schema-wrap{overflow-x:auto}
 tr.schema-target td{background:rgba(46,204,113,.08)}
+
+/* autopilot: phase pills, command log, phase reports */
+.auto-algos{display:flex; flex-wrap:wrap; gap:8px 18px; margin:6px 0}
+.auto-algos .muted{margin:0}
+.auto-phases{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px}
+.pill.active{border-color:var(--accent2); color:#bfe0ff}
+.auto-log{max-height:340px; overflow:auto}
+.log-row{display:flex; gap:8px; color:var(--muted)}
+.log-algo{flex:none; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#7fc0ff}
+.log-cmd .term-detail{color:var(--ink)}
+.log-ok .term-mark{color:var(--accent)}
+.log-warn .term-mark,.log-warn .term-detail{color:var(--warn)}
+.log-err .term-mark,.log-err .term-detail{color:var(--bad)}
+.log-think .term-detail{color:#f6e6a6}
+.log-phase{margin-top:8px; border-top:1px solid var(--line); padding-top:6px}
+.log-phase .term-detail{color:var(--accent); font-weight:700}
+.phase{border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin:8px 0; background:#0b1324}
+.phase summary{cursor:pointer; font-size:14px; line-height:1.7}
+#auto-result .bad,.phase .bad{color:var(--bad)}
+@media (max-width:560px){.log-algo{max-width:84px}}

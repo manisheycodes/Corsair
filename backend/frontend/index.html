@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Corsair</title>
   <link rel="stylesheet" href="styles.css?v=3"/>
-  <link rel="stylesheet" href="agent.css?v=1"/>
+  <link rel="stylesheet" href="agent.css?v=2"/>
 </head>
 <body>
   <header class="top">
@@ -63,6 +63,36 @@
         </div>
         <div id="out-agent" class="out"></div>
         <div id="out-plan" class="out"></div>
+      </section>
+
+      <!-- AUTOPILOT -->
+      <section class="card step locked" id="s-auto">
+        <h2>Autopilot</h2>
+        <p class="muted">Approve once. The agent designs a dataset for each algorithm, generates it in batches, checks it, trains, reviews, cross-checks, streams and reports after every phase. Steps 3 to 6 below stay available to run by hand.</p>
+        <div id="auto-algos" class="auto-algos"></div>
+        <div class="row">
+          <label>rows per batch <input id="auto-rows" type="number" value="300" min="30" max="5000" class="num"/></label>
+          <label>batches <input id="auto-batches" type="number" value="3" min="1" max="20" class="num"/></label>
+          <label>seed <input id="auto-seed" type="number" value="42" min="0" class="num"/></label>
+          <label>stream scenario
+            <select id="auto-scenario">
+              <option value="harsh">harsh (all four)</option>
+              <option value="drifting">drifting</option>
+              <option value="noisy">noisy + missing</option>
+              <option value="delayed">delayed labels</option>
+              <option value="clean">clean</option>
+            </select>
+          </label>
+          <button id="auto-go">Good to go</button>
+          <button id="auto-stop" class="ghost" disabled>Stop</button>
+        </div>
+        <div id="auto-plan" class="muted"></div>
+        <div id="out-auto" class="out hidden">
+          <div id="auto-phases" class="auto-phases"></div>
+          <div id="auto-log" class="term auto-log" role="log" aria-label="Autopilot log" tabindex="0"></div>
+          <div id="auto-result"></div>
+          <div id="auto-reports"></div>
+        </div>
       </section>
 
       <!-- DATA + TRAIN -->
@@ -124,6 +154,6 @@
 
   <footer>Corsair · a local autonomous ML/DL research application · runs offline</footer>
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

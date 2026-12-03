@@ -86,7 +86,7 @@ def run_experiment(spec: ExperimentSpec, investigation_id: str | None = None, ex
     job = {
         "modality": spec.modality, "path": ds["stored_path"], "target": spec.target,
         "task_type": spec.task_type, "metric": spec.metric, "artifact": str(artifact),
-        "seed": spec.seed, "max_rows": spec.budget.max_rows,
+        "seed": spec.seed, "max_rows": spec.budget.max_rows, "models": spec.models, "wide": spec.wide,
     }
     ok, result, logs = (executor or subprocess_execute)(job, spec.budget.timeout_s)
     if ok:

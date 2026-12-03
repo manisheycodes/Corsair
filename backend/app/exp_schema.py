@@ -44,6 +44,8 @@ class ExperimentSpec(BaseModel):
     modality: Modality = "ml"
     seed: int = 42
     budget: Budget = Field(default_factory=Budget)
+    models: list[str] | None = None     # limit the search to these algorithms
+    wide: bool = False                  # search a broader parameter grid
 
 
 class ExperimentRecord(BaseModel):

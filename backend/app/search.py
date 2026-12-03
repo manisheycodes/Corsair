@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sklearn.base import BaseEstimator
@@ -16,7 +16,7 @@ from sklearn.ensemble import (
     RandomForestClassifier,
     RandomForestRegressor,
 )
-from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.linear_model import LinearRegression, LogisticRegression, Ridge
 from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
 from sklearn.svm import SVC, SVR
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
@@ -71,6 +71,7 @@ def candidate_search_spaces(task_type: str) -> dict[str, SearchCandidate]:
         }
     if task_type == "regression":
         return {
+            "linear_regression": SearchCandidate(LinearRegression(), {"model__fit_intercept": [True]}),
             "ridge": SearchCandidate(Ridge(), {"model__alpha": [0.1, 1.0, 10.0]}),
             "decision_tree": SearchCandidate(
                 DecisionTreeRegressor(random_state=42),
@@ -105,6 +106,33 @@ def candidate_search_spaces(task_type: str) -> dict[str, SearchCandidate]:
             ),
         }
     raise ValueError("Hyperparameter search supports classification and regression only")
+
+
+# Broader values used when a run asks for a wider search of one algorithm.
+_WIDER = {
+    "model__C": [0.01, 0.1, 1.0, 10.0],
+    "model__alpha": [0.01, 0.1, 1.0, 10.0, 100.0],
+    "model__max_depth": [2, 4, 8, 12, None],
+    "model__n_estimators": [50, 150],
+    "model__learning_rate": [0.05, 0.1, 0.5],
+    "model__max_leaf_nodes": [7, 15, 31],
+    "model__n_neighbors": [3, 7, 15, 25],
+    "model__weights": ["distance", "uniform"],
+}
+
+
+def widen(candidate: SearchCandidate) -> SearchCandidate:
+    return replace(candidate, parameter_grid={k: _WIDER.get(k, v) for k, v in candidate.parameter_grid.items()})
+
+
+def select_candidates(task_type: str, models: list[str] | None = None, wide: bool = False) -> dict[str, SearchCandidate]:
+    """The task's search spaces, optionally limited to named models and widened."""
+    spaces = candidate_search_spaces(task_type)
+    if models:
+        spaces = {name: spaces[name] for name in models if name in spaces}
+        if not spaces:
+            raise ValueError(f"None of {models} can be trained for {task_type}")
+    return {name: widen(c) for name, c in spaces.items()} if wide else spaces
 
 
 def public_parameters(parameters: dict[str, Any]) -> dict[str, Any]:
