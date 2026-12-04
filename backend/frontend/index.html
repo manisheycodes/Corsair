@@ -3,143 +3,213 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="color-scheme" content="dark"/>
   <title>Corsair</title>
-  <link rel="stylesheet" href="styles.css?v=3"/>
-  <link rel="stylesheet" href="agent.css?v=2"/>
+  <link rel="stylesheet" href="styles.css?v=5"/>
+  <link rel="stylesheet" href="agent.css?v=4"/>
 </head>
 <body>
-  <header class="top">
-    <div class="brand"><span class="logo">⛵</span> Corsair</div>
-    <div class="tag">situation → cited research → plan → data → training → stream → report</div>
-    <div class="conn"><span id="dot" class="dot off"></span><span id="connlbl">not connected</span></div>
-  </header>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="grid-veil" aria-hidden="true"></div>
 
-  <main>
-    <!-- SETUP / FIRST RUN -->
-    <section class="card" id="setup">
-      <h2>1 · Connect</h2>
-      <p class="muted">First run? Start the backend, then point Corsair at it. Everything stays on your machine.</p>
-      <div class="row">
-        <label>API base <input id="base" value="http://127.0.0.1:8000" spellcheck="false"/></label>
-        <label>API key <input id="key" type="password" placeholder="X-API-Key" spellcheck="false"/></label>
-        <button id="connect">Connect</button>
+  <!-- BOOT -->
+  <div id="boot" class="boot hidden" aria-hidden="true">
+    <span class="hud-corners"></span>
+    <pre id="boot-log" class="boot-log"></pre>
+    <canvas id="boot-mark" class="boot-mark" width="900" height="200"></canvas>
+    <div class="boot-foot"><span>CORSAIR // BOOT</span><i><b id="boot-bar"></b></i><span class="skip">press any key</span></div>
+  </div>
+
+  <div class="app">
+    <!-- RAIL -->
+    <aside class="rail">
+      <a class="brand" href="#" data-go="setup"><span class="mark" aria-hidden="true">✦</span><span class="word">CORSAIR</span></a>
+
+      <div class="mission">
+        <div class="mission-top"><span>MISSION</span><b id="mission-count">0 / 6</b></div>
+        <div class="mission-bar" id="mission-bar"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       </div>
-      <div id="setupmsg" class="msg"></div>
-      <details class="help"><summary>How do I start the backend?</summary>
-        <pre>cd backend
-..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload</pre>
-        <p class="muted">Then open <code>/app/</code> on the same host. Your key is the one set in <code>AUTOBUILD_API_KEY</code>.</p>
-      </details>
-    </section>
 
-    <div id="flow" class="hidden">
+      <nav class="stages" aria-label="Stages">
+        <a class="nav-item" data-go="setup" title="Connect · 1"><span class="no">01</span><svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg><span class="lbl">Connect</span><span class="st"></span></a>
+        <a class="nav-item" data-go="s-situation" title="Situation · 2"><span class="no">02</span><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span class="lbl">Situation</span><span class="st"></span></a>
+        <a class="nav-item" data-go="s-auto" title="Autopilot · 3"><span class="no">03</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><span class="lbl">Autopilot</span><span class="st"></span></a>
+        <a class="nav-item" data-go="s-refine" title="Refine · 4"><span class="no">04</span><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="lbl">Refine</span><span class="st"></span></a>
+        <a class="nav-item" data-go="s-stream" title="Stream · 5"><span class="no">05</span><svg viewBox="0 0 24 24"><path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0"/></svg><span class="lbl">Stream</span><span class="st"></span></a>
+        <a class="nav-item" data-go="s-report" title="Report · 6"><span class="no">06</span><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg><span class="lbl">Report</span><span class="st"></span></a>
+      </nav>
 
-      <!-- ACTIVITY -->
-      <section class="card" id="s-activity">
-        <div class="act-head"><h2>Activity</h2><span class="muted" id="act-sub">live · external calls appear here</span><button id="act-clear" class="ghost small">clear</button></div>
-        <div id="act-list" class="act-list"><div class="muted">No external calls yet. LLM, web search, page fetches and embeddings show here as they happen.</div></div>
-      </section>
+      <div class="rail-foot">
+        <div class="keys"><kbd>1</kbd>–<kbd>6</kbd> stages <kbd>`</kbd> console</div>
+      </div>
+    </aside>
 
-      <!-- LLM SETTINGS -->
-      <section class="card" id="s-llm">
-        <div class="act-head"><h2>LLM</h2><span class="muted">switch provider &amp; model live · keys stay in .env</span><span class="muted" id="llm-models-note"></span></div>
-        <div class="row">
+    <!-- SHELL -->
+    <div class="shell">
+      <header class="bar">
+        <a class="brand compact" href="#" data-go="setup"><span class="mark" aria-hidden="true">✦</span></a>
+        <div class="crumb"><span id="crumb-no">[ 01 / 06 ]</span><b id="crumb-title">Connect</b></div>
+        <div class="bar-right">
+          <span class="clock" id="clock" aria-hidden="true">--:--:--</span>
+          <button class="chipbtn" id="llm-chip" aria-expanded="false" aria-controls="s-llm" disabled>
+            <svg viewBox="0 0 24 24"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg><span id="llm-chip-txt">LLM</span>
+          </button>
+          <button class="chipbtn" id="console-btn" aria-expanded="false" aria-controls="s-activity">
+            <svg viewBox="0 0 24 24"><path d="m5 8 4 4-4 4M12 17h7"/></svg><span>Console</span><b id="console-count" class="count hidden">0</b>
+          </button>
+          <div class="conn"><span id="dot" class="dot off"></span><span id="connlbl">not connected</span></div>
+        </div>
+
+        <!-- NAVIGATOR (LLM) popover -->
+        <section class="pop hidden" id="s-llm" aria-label="LLM">
+          <span class="hud-corners"></span>
+          <div class="pop-head"><span class="tag">[ NAVIGATOR ]</span><span class="muted" id="llm-models-note"></span></div>
           <label>provider <select id="llm-provider"></select></label>
-          <label>model <select id="llm-model" style="min-width:300px"></select></label>
-          <button id="llm-apply">Apply</button>
-        </div>
-        <div id="llm-status" class="msg"></div>
-      </section>
+          <label>model <select id="llm-model"></select></label>
+          <div class="pop-foot"><span id="llm-status" class="msg"></span><button id="llm-apply">Apply</button></div>
+        </section>
+      </header>
 
-      <!-- SITUATION -->
-      <section class="card step" id="s-situation">
-        <h2>2 · Describe a situation</h2>
-        <p class="muted">No dataset required. Corsair retrieves cited evidence, then plans.</p>
-        <textarea id="situation" rows="3" placeholder="e.g. Predict which customers will churn next month so we can intervene."></textarea>
-        <div class="row">
-          <label class="chk"><input type="checkbox" id="hasdata"/> I already have a dataset</label>
-          <label class="chk"><input type="checkbox" id="online"/> allow online discovery</label>
-          <button id="investigate">Investigate</button>
-        </div>
-        <div id="out-agent" class="out"></div>
-        <div id="out-plan" class="out"></div>
-      </section>
+      <main class="host" id="host">
+        <!-- 01 CONNECT -->
+        <section class="view gate current" id="setup" data-no="01" data-title="Connect">
+          <div class="radar" aria-hidden="true"><i class="sweep"></i><i class="reticle"></i></div>
+          <div class="gate-card">
+            <span class="hud-corners"></span>
+            <div class="tag">[ 01 / 06 · LINK ]</div>
+            <h1>CORSAIR</h1>
+            <p class="hint">Autonomous ML research, end to end.</p>
+            <label>API base <input id="base" value="http://127.0.0.1:8000" spellcheck="false"/></label>
+            <label>API key <input id="key" type="password" placeholder="X-API-Key" spellcheck="false"/></label>
+            <button id="connect" class="wide">Connect</button>
+            <div id="setupmsg" class="msg"></div>
+            <details class="help"><summary>Start the backend</summary>
+              <pre>cd backend
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload</pre>
+              <p class="muted">Key: <code>AUTOBUILD_API_KEY</code></p>
+            </details>
+          </div>
+        </section>
 
-      <!-- AUTOPILOT -->
-      <section class="card step locked" id="s-auto">
-        <h2>3 · Autopilot</h2>
-        <p class="muted">Approve once. The agent designs a dataset for each algorithm, generates it in batches, checks it, trains, reviews, cross-checks, streams and reports after every phase. Steps 4 to 6 continue with the recommended model.</p>
-        <div id="auto-algos" class="auto-algos"></div>
-        <div class="row">
-          <label>rows per batch <input id="auto-rows" type="number" value="300" min="30" max="5000" class="num"/></label>
-          <label>batches <input id="auto-batches" type="number" value="3" min="1" max="20" class="num"/></label>
-          <label>seed <input id="auto-seed" type="number" value="42" min="0" class="num"/></label>
-          <label>stream scenario
-            <select id="auto-scenario">
-              <option value="harsh">harsh (all four)</option>
-              <option value="drifting">drifting</option>
-              <option value="noisy">noisy + missing</option>
-              <option value="delayed">delayed labels</option>
-              <option value="clean">clean</option>
-            </select>
-          </label>
-          <button id="auto-go">Good to go</button>
-          <button id="auto-stop" class="ghost" disabled>Stop</button>
-        </div>
-        <div id="auto-plan" class="muted"></div>
-        <div id="out-auto" class="out hidden">
-          <div id="auto-phases" class="auto-phases"></div>
-          <div id="auto-log" class="term auto-log" role="log" aria-label="Autopilot log" tabindex="0"></div>
-          <div id="auto-result"></div>
-          <div id="auto-reports"></div>
-        </div>
-      </section>
+        <div id="flow" class="hidden">
+          <!-- 02 SITUATION -->
+          <section class="view step" id="s-situation" data-no="02" data-title="Situation">
+            <header class="view-head"><div class="tag">[ 02 / 06 ]</div><h2>Describe a situation</h2><p class="hint">Plain words. No dataset needed.</p></header>
+            <div class="composer panel">
+              <span class="hud-corners"></span>
+              <textarea id="situation" rows="3" placeholder="Predict which customers will churn next month so we can intervene."></textarea>
+              <div class="composer-bar">
+                <label class="toggle"><input type="checkbox" id="hasdata"/><span></span>I have a dataset</label>
+                <label class="toggle"><input type="checkbox" id="online"/><span></span>Online discovery</label>
+                <button id="investigate">Investigate</button>
+              </div>
+            </div>
+            <div class="suggest" aria-label="Examples">
+              <button class="ghost" data-fill="Predict which customers will churn next month so we can intervene.">Customer churn</button>
+              <button class="ghost" data-fill="Flag card transactions that are likely fraudulent before they settle.">Fraud detection</button>
+              <button class="ghost" data-fill="Forecast weekly demand per store so we can plan inventory.">Demand forecast</button>
+              <button class="ghost" data-fill="Group our users into segments by how they use the product.">User segments</button>
+            </div>
+            <div id="out-agent" class="out"></div>
+            <div id="out-plan" class="out"></div>
+          </section>
 
-      <!-- REFINE -->
-      <section class="card step locked" id="s-refine">
-        <h2>4 · Bounded refinement</h2>
-        <p class="muted">Reserve an untouched eval split, try declared strategies, keep the best — every attempt logged, stop by budget / attempts / no-improvement.</p>
-        <div id="refine-from" class="muted"></div>
-        <button id="refine">Refine</button>
-        <div id="out-refine" class="out"></div>
-      </section>
+          <!-- 03 AUTOPILOT -->
+          <section class="view step locked" id="s-auto" data-no="03" data-title="Autopilot">
+            <header class="view-head"><div class="tag">[ 03 / 06 ]</div><h2>Autopilot</h2><p class="hint">Approve once. It designs, generates, trains, reviews and streams.</p></header>
+            <div class="panel">
+              <span class="hud-corners"></span>
+              <div class="field-tag">algorithms</div>
+              <div id="auto-algos" class="auto-algos"></div>
+              <div class="params">
+                <label>rows / batch <input id="auto-rows" type="number" value="300" min="30" max="5000" class="num"/></label>
+                <label>batches <input id="auto-batches" type="number" value="3" min="1" max="20" class="num"/></label>
+                <label>seed <input id="auto-seed" type="number" value="42" min="0" class="num"/></label>
+                <label>stream
+                  <select id="auto-scenario">
+                    <option value="harsh">harsh (all four)</option>
+                    <option value="drifting">drifting</option>
+                    <option value="noisy">noisy + missing</option>
+                    <option value="delayed">delayed labels</option>
+                    <option value="clean">clean</option>
+                  </select>
+                </label>
+                <div class="actions">
+                  <button id="auto-stop" class="ghost" disabled>Stop</button>
+                  <button id="auto-go">Good to go</button>
+                </div>
+              </div>
+              <div id="auto-plan" class="plan-line"></div>
+            </div>
+            <div id="out-auto" class="out hidden">
+              <div id="auto-phases" class="auto-phases"></div>
+              <div id="auto-log" class="term auto-log" role="log" aria-label="Autopilot log" tabindex="0"></div>
+              <div id="auto-result"></div>
+              <div id="auto-reports"></div>
+            </div>
+          </section>
 
-      <!-- STREAM -->
-      <section class="card step locked" id="s-stream">
-        <h2>5 · Stream simulation</h2>
-        <p class="muted">Replay the best model through an imperfect stream. Inference only; scored only when labels arrive.</p>
-        <div class="row">
-          <label>scenario
-            <select id="scenario">
-              <option value="harsh">harsh (all four)</option>
-              <option value="drifting">drifting</option>
-              <option value="noisy">noisy + missing</option>
-              <option value="delayed">delayed labels</option>
-              <option value="clean">clean</option>
-            </select>
-          </label>
-          <button id="stream">Run stream</button>
+          <!-- 04 REFINE -->
+          <section class="view step locked" id="s-refine" data-no="04" data-title="Refine">
+            <header class="view-head"><div class="tag">[ 04 / 06 ]</div><h2>Bounded refinement</h2><p class="hint">Declared strategies on an untouched eval split. Best one kept.</p></header>
+            <div class="panel row-panel">
+              <span class="hud-corners"></span>
+              <div id="refine-from" class="plan-line"></div>
+              <button id="refine">Refine</button>
+            </div>
+            <div id="out-refine" class="out"></div>
+          </section>
+
+          <!-- 05 STREAM -->
+          <section class="view step locked" id="s-stream" data-no="05" data-title="Stream">
+            <header class="view-head"><div class="tag">[ 05 / 06 ]</div><h2>Stream simulation</h2><p class="hint">Replay the best model through an imperfect stream.</p></header>
+            <div class="panel row-panel">
+              <span class="hud-corners"></span>
+              <label>scenario
+                <select id="scenario">
+                  <option value="harsh">harsh (all four)</option>
+                  <option value="drifting">drifting</option>
+                  <option value="noisy">noisy + missing</option>
+                  <option value="delayed">delayed labels</option>
+                  <option value="clean">clean</option>
+                </select>
+              </label>
+              <button id="stream">Run stream</button>
+            </div>
+            <div id="out-stream" class="out"></div>
+          </section>
+
+          <!-- 06 REPORT -->
+          <section class="view step locked" id="s-report" data-no="06" data-title="Report">
+            <header class="view-head"><div class="tag">[ 06 / 06 ]</div><h2>Cited report</h2><p class="hint">Everything in one bundle, with sources.</p></header>
+            <div class="panel row-panel">
+              <span class="hud-corners"></span>
+              <button id="report">Build report</button>
+              <div class="actions">
+                <button id="dl-md" class="ghost" disabled>.md</button>
+                <button id="dl-json" class="ghost" disabled>.json</button>
+              </div>
+            </div>
+            <div id="out-report" class="out"></div>
+          </section>
         </div>
-        <div id="out-stream" class="out"></div>
-      </section>
-
-      <!-- REPORT -->
-      <section class="card step locked" id="s-report">
-        <h2>6 · Cited report</h2>
-        <p class="muted">One bundle: research, autopilot, training, refinement, stream — with sources. Export it.</p>
-        <div class="row">
-          <button id="report">Build report</button>
-          <button id="dl-md" class="ghost" disabled>Download .md</button>
-          <button id="dl-json" class="ghost" disabled>Download .json</button>
-        </div>
-        <div id="out-report" class="out"></div>
-      </section>
-
+      </main>
     </div>
-  </main>
 
-  <footer>Corsair · a local autonomous ML/DL research application · runs offline</footer>
-  <div id="toast" class="toast hidden"></div>
-  <script src="app.js?v=5"></script>
+    <!-- CONSOLE -->
+    <aside class="console" id="s-activity" aria-label="Console">
+      <div class="console-head">
+        <span class="live" aria-hidden="true"></span><span class="tag">[ CONSOLE ]</span><span class="muted" id="act-sub">external calls · live</span>
+        <button id="act-clear" class="ghost small">clear</button>
+        <button class="icon-btn" id="console-close" aria-label="Close console"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div id="act-list" class="act-list"><div class="muted">Waiting for external calls…</div></div>
+    </aside>
+  </div>
+
+  <div id="notes" class="notes" aria-live="polite"></div>
+  <div id="toast" class="toast hidden" role="alert"></div>
+  <script src="app.js?v=6"></script>
+  <script src="ui.js?v=2"></script>
 </body>
 </html>

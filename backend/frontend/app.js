@@ -407,7 +407,7 @@ async function pollTrace() { try { renderTrace(await api("/trace?limit=60")); } 
 const KCLS = { llm: "k-llm", web_search: "k-web", web_fetch: "k-web", embed: "k-emb", codegen_run: "k-code", agent: "k-emb", autopilot: "k-emb", calibrate: "k-code" };
 function renderTrace(items) {
   const box = $("act-list");
-  if (!items || !items.length) { box.innerHTML = '<div class="muted">No external calls yet. LLM, web search, page fetches and embeddings show here as they happen.</div>'; return; }
+  if (!items || !items.length) { box.innerHTML = '<div class="muted">Waiting for external calls…</div>'; return; }
   box.innerHTML = items.map(e => {
     const bad = e.ok === false;
     const meta = [e.service, e.ms != null ? e.ms + "ms" : null, e.results != null ? e.results + " results" : null,
