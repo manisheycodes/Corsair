@@ -1,52 +1,67 @@
 /* research agent: step terminal, fused briefing, algorithm cards, dataset schema */
-.term{background:#070b16; border:1px solid var(--line); border-radius:9px; padding:10px 14px;
-  font:12px/1.7 "Fira Code",ui-monospace,Menlo,Consolas,monospace; overflow-x:auto}
+.term{position:relative; background:rgba(2,3,9,.92); border:1px solid rgba(98,244,255,.18); border-radius:14px; padding:14px 18px;
+  font:12px/1.75 var(--mono); overflow-x:auto; box-shadow:inset 0 0 50px rgba(98,244,255,.04),0 0 30px -16px rgba(98,244,255,.5)}
+.term::before{content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
+  background:repeating-linear-gradient(180deg,rgba(255,255,255,.02) 0 1px,transparent 1px 3px)}
 .term-row{display:flex; gap:10px; color:var(--muted)}
 .term-mark{width:14px; text-align:center; flex:none}
-.term-name{width:84px; flex:none; color:var(--ink)}
+.term-name{width:84px; flex:none; color:#dcf6ff}
 .term-detail{flex:1; min-width:0; overflow-wrap:anywhere}
-.term-ms{flex:none; font-variant-numeric:tabular-nums}
+.term-ms{flex:none; font-variant-numeric:tabular-nums; color:var(--dim)}
 .term-row.ok .term-mark{color:var(--accent)}
 .term-row.fallback .term-mark{color:var(--warn)}
 .term-row.skipped{opacity:.65}
 .term-row.waiting{opacity:.4}
-.term-row.running .term-mark{animation:term-blink 1s steps(2) infinite; color:var(--accent)}
+.term-row.running .term-mark{animation:term-blink 1s steps(2) infinite; color:var(--c1)}
+.term-row.running .term-name{background:var(--holo); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:shift 2s linear infinite}
 @keyframes term-blink{50%{opacity:.2}}
-@media (prefers-reduced-motion:reduce){.term-row.running .term-mark{animation:none}}
 
-.synth a{color:#7fc0ff; text-decoration:none} .synth a:hover{text-decoration:underline}
-.synth h5{margin:12px 0 4px; font-size:14px; color:var(--ink)}
-.synth h5:first-child{margin-top:2px}
+.synth a{color:var(--accent2); text-decoration:none} .synth a:hover{text-decoration:underline}
+.synth h5{margin:14px 0 4px; font:500 16px/1.3 var(--display); color:var(--ink)}
+.synth h5:first-child{margin-top:4px}
 
-.algos{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin:8px 0}
-.algo{background:#0b1324; border:1px solid var(--line); border-radius:10px; padding:12px 14px; font-size:13px}
-.algo-name{font-weight:700; font-size:14px; overflow-wrap:anywhere}
-.algo-family{color:var(--muted); font-size:12px; margin-bottom:6px}
+.algos{display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; margin:10px 0; perspective:1000px}
+.algo{position:relative; background:linear-gradient(160deg,rgba(98,244,255,.06),rgba(155,123,255,.04) 50%,rgba(255,106,213,.03)); border:1px solid var(--line2);
+  border-radius:14px; padding:16px 18px; font-size:13.5px; animation:cardIn .8s var(--spring) backwards}
+.algo:nth-child(2){animation-delay:.08s} .algo:nth-child(3){animation-delay:.16s} .algo:nth-child(4){animation-delay:.24s} .algo:nth-child(5){animation-delay:.32s} .algo:nth-child(n+6){animation-delay:.4s}
+@keyframes cardIn{from{opacity:0; transform:perspective(900px) rotateY(-35deg) translateY(30px) scale(.9)}}
+.algo:hover{border-color:rgba(255,106,213,.5); box-shadow:0 20px 50px -20px rgba(155,123,255,.6)}
+.algo-name{font:500 18px/1.2 var(--display); letter-spacing:-.01em; overflow-wrap:anywhere}
+.algo-family{font:600 10.5px/1 var(--mono); letter-spacing:.14em; text-transform:uppercase; margin:8px 0 10px; color:var(--c1)}
 .algo p{margin:6px 0}
 .algo ul.clean li{font-size:13px}
-.algo-watch{color:#f6e6a6}
-.algo code{display:inline-block; background:#070b16; border:1px solid var(--line); border-radius:6px;
-  padding:1px 7px; margin:2px 4px 2px 0; font-size:11px}
+.algo-watch{color:#ffdca6}
+.algo-watch::before{content:"! "; color:var(--warn); font-family:var(--mono)}
+.algo code{display:inline-block; background:rgba(2,3,9,.85); border:1px solid rgba(98,244,255,.2); border-radius:6px; padding:2px 8px; margin:3px 4px 2px 0; font-size:11px; color:#cdf6ff}
 
 .schema-wrap{overflow-x:auto}
-tr.schema-target td{background:rgba(46,204,113,.08)}
+tr.schema-target td{background:rgba(255,106,213,.07)}
 
-/* autopilot: phase pills, command log, phase reports */
-.auto-algos{display:flex; flex-wrap:wrap; gap:8px 18px; margin:6px 0}
-.auto-algos .muted{margin:0}
-.auto-phases{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px}
-.pill.active{border-color:var(--accent2); color:#bfe0ff}
-.auto-log{max-height:340px; overflow:auto}
-.log-row{display:flex; gap:8px; color:var(--muted)}
-.log-algo{flex:none; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#7fc0ff}
-.log-cmd .term-detail{color:var(--ink)}
+/* autopilot: algorithm picks as chips, phase stepper, command log, phase reports */
+.auto-algos{display:flex; flex-wrap:wrap; gap:8px}
+.auto-algos:empty::before{content:"> run an investigation to choose algorithms_"; font:12px/1 var(--mono); color:var(--dim)}
+.auto-algos .muted{margin:0; font:10.5px/1 var(--mono); letter-spacing:.06em; color:var(--muted)}
+.auto-algos .chk{border:1px solid var(--line2); background:rgba(98,244,255,.03); transition:border-color .25s, background .25s, box-shadow .25s, transform .3s var(--spring)}
+.auto-algos .chk:hover{border-color:rgba(98,244,255,.5); transform:translateY(-2px)}
+.auto-algos .chk:has(input:checked){border-color:rgba(155,123,255,.7); background:linear-gradient(100deg,rgba(98,244,255,.1),rgba(255,106,213,.1)); box-shadow:0 0 20px -8px rgba(155,123,255,.8)}
+.auto-phases{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px}
+.pill.active{border-color:var(--c1); color:#d9fbff; background:var(--sig-soft); box-shadow:0 0 16px rgba(98,244,255,.35); animation:blink 1.2s ease-in-out infinite}
+.auto-log{max-height:380px; overflow:auto}
+.log-row{display:flex; gap:8px; color:var(--muted); animation:rowIn .35s var(--ease)}
+@keyframes rowIn{from{opacity:0; transform:translateX(-10px); color:#fff}}
+.log-algo{flex:none; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--c2)}
+.log-cmd .term-detail{color:#e8f9ff}
+.log-cmd .term-mark{color:var(--c3)}
 .log-ok .term-mark{color:var(--accent)}
 .log-warn .term-mark,.log-warn .term-detail{color:var(--warn)}
 .log-err .term-mark,.log-err .term-detail{color:var(--bad)}
-.log-think .term-detail{color:#f6e6a6}
-.log-phase{margin-top:8px; border-top:1px solid var(--line); padding-top:6px}
-.log-phase .term-detail{color:var(--accent); font-weight:700}
-.phase{border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin:8px 0; background:#0b1324}
-.phase summary{cursor:pointer; font-size:14px; line-height:1.7}
+.log-think .term-detail{color:#e9dcff; font-style:italic}
+.log-phase{margin-top:10px; border-top:1px dashed rgba(98,244,255,.22); padding-top:8px}
+.log-phase .term-detail{font-weight:700; letter-spacing:.06em; background:var(--holo); -webkit-background-clip:text; background-clip:text; color:transparent}
+#auto-result{margin-top:6px}
+.phase{border:1px solid var(--line); border-radius:14px; padding:10px 16px; margin:8px 0; background:rgba(98,244,255,.02); transition:border-color .25s, background .25s}
+.phase:hover{border-color:rgba(98,244,255,.3)}
+.phase[open]{border-color:rgba(155,123,255,.4); background:rgba(155,123,255,.04)}
+.phase summary{cursor:pointer; font-size:14px; line-height:1.8}
 #auto-result .bad,.phase .bad{color:var(--bad)}
 @media (max-width:560px){.log-algo{max-width:84px}}
