@@ -1,5 +1,6 @@
 "use strict";
-// App shell: boot screen, constellation backdrop, stage views, console, navigator.
+// App shell: boot screen, stage views, console, navigator, and the holographic effects layer.
+// The 3D models and backdrop live in holo.js.
 // Presentation only. app.js owns every request; this file reads the DOM it leaves behind.
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -12,57 +13,6 @@
 
   // served by the backend at /app/? then the API lives on this origin
   if (/^https?:$/.test(location.protocol) && location.pathname.startsWith("/app")) $("base").value = location.origin;
-
-  // ---------- constellation ----------
-  (function sky() {
-    const c = $("sky"), ctx = c.getContext("2d");
-    let w = 0, h = 0, pts = [], dust = [], mouse = null, raf = 0;
-    const size = () => {
-      const dpr = Math.min(devicePixelRatio || 1, 2);
-      w = innerWidth; h = innerHeight; c.width = w * dpr; c.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const n = Math.round(Math.min(120, (w * h) / 13000));
-      pts = Array.from({ length: n }, () => {
-        const r = Math.random();
-        return { x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - .5) * .14, vy: (Math.random() - .5) * .14,
-          s: Math.random() * 1.3 + .4, t: Math.random() * 6.3, k: r < .14 ? "sig" : r < .34 ? "gold" : "star" };
-      });
-      dust = Array.from({ length: Math.round((w * h) / 5000) }, () => [Math.random() * w, Math.random() * h, Math.random() * .5 + .1]);
-    };
-    const COL = { sig: "61,255,139", gold: "232,199,125", star: "235,232,222" };
-    const LINK = 135;
-    const frame = (time) => {
-      ctx.clearRect(0, 0, w, h);
-      for (const [x, y, a] of dust) { ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(x, y, 1, 1); }
-      const all = mouse ? pts.concat([{ x: mouse.x, y: mouse.y, k: "gold", s: 0, t: 0, m: 1 }]) : pts;
-      for (let i = 0; i < all.length; i++) {
-        const a = all[i];
-        for (let j = i + 1; j < all.length; j++) {
-          const b = all[j], dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy), max = a.m || b.m ? 190 : LINK;
-          if (d > max) continue;
-          const col = a.k === "sig" || b.k === "sig" ? COL.sig : COL.gold;
-          ctx.strokeStyle = `rgba(${col},${(1 - d / max) * (a.m || b.m ? .35 : .16)})`;
-          ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-        }
-      }
-      for (const p of pts) {
-        const tw = .55 + .45 * Math.sin(p.t + time / 900);
-        ctx.fillStyle = `rgba(${COL[p.k]},${p.k === "star" ? tw * .7 : tw})`;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.k === "star" ? p.s * .8 : p.s + .5, 0, 6.29); ctx.fill();
-        if (p.k !== "star") { ctx.fillStyle = `rgba(${COL[p.k]},${tw * .12})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.s + 4, 0, 6.29); ctx.fill(); }
-        if (!reduce) {
-          p.x += p.vx; p.y += p.vy;
-          if (p.x < -20) p.x = w + 20; if (p.x > w + 20) p.x = -20;
-          if (p.y < -20) p.y = h + 20; if (p.y > h + 20) p.y = -20;
-        }
-      }
-      if (!reduce && !document.hidden) raf = requestAnimationFrame(frame);
-    };
-    size(); frame(0);
-    addEventListener("resize", () => { size(); if (reduce) frame(0); });
-    addEventListener("pointermove", (e) => { mouse = { x: e.clientX, y: e.clientY }; }, { passive: true });
-    document.addEventListener("pointerleave", () => { mouse = null; });
-    document.addEventListener("visibilitychange", () => { if (!document.hidden && !reduce) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); } });
-  })();
 
   // ---------- health ping (real) + boot screen ----------
   async function ping() {
@@ -104,10 +54,14 @@
       const p = Math.min(1, (now - t0) / 1300), sx = p * (W + 40);
       ctx.clearRect(0, 0, W, H);
       for (let y = 3; y < H; y += 7) for (let x = 3; x < W; x += 7) { ctx.fillStyle = "rgba(255,255,255,.05)"; ctx.fillRect(x, y, 1.2, 1.2); }
-      ctx.shadowColor = "rgba(232,199,125,.9)"; ctx.shadowBlur = 8; ctx.fillStyle = "#e8c77d";
-      for (const [x, y] of dots) if (x < sx) { ctx.beginPath(); ctx.arc(x, y, 2.3, 0, 6.29); ctx.fill(); }
+      ctx.shadowColor = "rgba(98,244,255,.9)"; ctx.shadowBlur = 8;
+      for (const [x, y] of dots) if (x < sx) {
+        ctx.fillStyle = `hsl(${185 + 130 * (.5 + .5 * Math.sin(x / W * 3.4 + now / 600))},100%,74%)`;
+        ctx.beginPath(); ctx.arc(x, y, 2.3, 0, 6.29); ctx.fill();
+      }
       ctx.shadowBlur = 0;
-      if (p < 1) { ctx.fillStyle = "rgba(61,255,139,.85)"; ctx.fillRect(sx, 0, 2, H); requestAnimationFrame(draw); }
+      if (p < 1) { ctx.fillStyle = "rgba(255,106,213,.9)"; ctx.fillRect(sx, 0, 2, H); }
+      if (!done) requestAnimationFrame(draw);
     };
     requestAnimationFrame(draw);
 
@@ -134,6 +88,67 @@
     setTimeout(finish, 2500);
   })();
 
+
+  // ---------- holographic effects ----------
+  const GLYPHS = "▓▒░<>/\[]{}=+*#%01ΔΣΩ¤§";
+  function scramble(el, text) {
+    if (reduce) { setText(el, text); return; }
+    cancelAnimationFrame(el._scr);
+    const t0 = performance.now(), dur = 520;
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur), n = Math.floor(p * text.length);
+      let out = text.slice(0, n);
+      for (let i = n; i < text.length; i++) out += text[i] === " " ? " " : GLYPHS[(Math.random() * GLYPHS.length) | 0];
+      el.textContent = out;
+      if (p < 1) el._scr = requestAnimationFrame(step); else el.textContent = text;
+    };
+    el._scr = requestAnimationFrame(step);
+  }
+
+  // cursor spotlight + 3D tilt with foil sheen on glass surfaces
+  const root = document.documentElement, TILT = ".gate-card, .panel, .algo";
+  let tiltEl = null, ptr = null, ptrQueued = false;
+  const untilt = (el) => { el.classList.remove("tilting"); el.style.removeProperty("--rx"); el.style.removeProperty("--ry"); };
+  addEventListener("pointermove", (e) => {
+    ptr = e;
+    if (ptrQueued) return;
+    ptrQueued = true;
+    requestAnimationFrame(() => {
+      ptrQueued = false;
+      root.style.setProperty("--px", ptr.clientX + "px"); root.style.setProperty("--py", ptr.clientY + "px");
+      if (reduce || ptr.pointerType === "touch") return;
+      const el = ptr.target.closest ? ptr.target.closest(TILT) : null;
+      if (tiltEl && tiltEl !== el) untilt(tiltEl);
+      tiltEl = el;
+      if (!el) return;
+      const r = el.getBoundingClientRect(), x = (ptr.clientX - r.left) / r.width, y = (ptr.clientY - r.top) / r.height;
+      const k = el.classList.contains("algo") ? 10 : el.classList.contains("gate-card") ? 7 : 3;
+      el.style.setProperty("--rx", ((.5 - y) * k).toFixed(2) + "deg");
+      el.style.setProperty("--ry", ((x - .5) * k).toFixed(2) + "deg");
+      el.style.setProperty("--mx", (x * 100).toFixed(1) + "%");
+      el.style.setProperty("--my", (y * 100).toFixed(1) + "%");
+      if (!el.classList.contains("tilting")) el.classList.add("tilting");
+    });
+  }, { passive: true });
+  document.addEventListener("pointerleave", () => { if (tiltEl) untilt(tiltEl); tiltEl = null; });
+
+  // sparks and a ripple from every button press; the stage's hologram reacts too
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled || reduce) return;
+    const fx = $("fx"), x = e.clientX || b.getBoundingClientRect().left + b.offsetWidth / 2, y = e.clientY || b.getBoundingClientRect().top + b.offsetHeight / 2;
+    const ring = document.createElement("i"); ring.className = "ripple"; ring.style.left = x + "px"; ring.style.top = y + "px"; fx.appendChild(ring);
+    setTimeout(() => ring.remove(), 750);
+    for (let i = 0; i < 16; i++) {
+      const s = document.createElement("i"), a = Math.random() * Math.PI * 2, d = 30 + Math.random() * 70;
+      s.className = "spark";
+      s.style.cssText = `left:${x}px;top:${y}px;--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px;--h:${185 + Math.random() * 135}`;
+      fx.appendChild(s); setTimeout(() => s.remove(), 800);
+    }
+    const holo = b.closest(".view") && b.closest(".view").querySelector(".holo-stage");
+    if (holo && window.Holo) Holo.pulse(holo);
+  });
+
   // ---------- stage views + rail ----------
   const items = [...document.querySelectorAll(".nav-item")];
   const fresh = new Set();
@@ -157,7 +172,9 @@
     document.querySelectorAll(".view").forEach((v) => v.classList.toggle("current", v.id === id));
     const v = $(id);
     setText($("crumb-no"), `[ ${v.dataset.no} / 06 ]`);
-    setText($("crumb-title"), v.dataset.title);
+    scramble($("crumb-title"), v.dataset.title);
+    const h = v.querySelector("h2"); if (h) scramble(h, h.dataset.text || (h.dataset.text = h.textContent));
+    const holo = v.querySelector(".holo-stage"); if (holo && window.Holo) setTimeout(() => Holo.pulse(holo), 120);
     if (!opts.keepScroll) $("host").scrollTop = 0;
     refresh();
     return true;

@@ -5,25 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="color-scheme" content="dark"/>
   <title>Corsair</title>
-  <link rel="stylesheet" href="styles.css?v=5"/>
-  <link rel="stylesheet" href="agent.css?v=4"/>
+  <link rel="stylesheet" href="styles.css?v=6"/>
+  <link rel="stylesheet" href="agent.css?v=5"/>
 </head>
 <body>
-  <canvas id="sky" aria-hidden="true"></canvas>
-  <div class="grid-veil" aria-hidden="true"></div>
+  <div id="sky" data-model="field" data-global aria-hidden="true"></div>
+  <div class="spot" aria-hidden="true"></div>
+  <div class="scanlines" aria-hidden="true"></div>
+  <div id="fx" class="fx" aria-hidden="true"></div>
 
   <!-- BOOT -->
   <div id="boot" class="boot hidden" aria-hidden="true">
     <span class="hud-corners"></span>
     <pre id="boot-log" class="boot-log"></pre>
-    <canvas id="boot-mark" class="boot-mark" width="900" height="200"></canvas>
+    <div class="boot-center"><div class="holo-stage boot-holo" data-model="gyro"><i class="beam"></i><i class="ring"></i><i class="base"></i></div><canvas id="boot-mark" class="boot-mark" width="900" height="200"></canvas></div>
     <div class="boot-foot"><span>CORSAIR // BOOT</span><i><b id="boot-bar"></b></i><span class="skip">press any key</span></div>
   </div>
 
   <div class="app">
     <!-- RAIL -->
     <aside class="rail">
-      <a class="brand" href="#" data-go="setup"><span class="mark" aria-hidden="true">✦</span><span class="word">CORSAIR</span></a>
+      <a class="brand" href="#" data-go="setup"><span class="holo-mini" data-model="octa" aria-hidden="true"></span><span class="word">CORSAIR</span></a>
 
       <div class="mission">
         <div class="mission-top"><span>MISSION</span><b id="mission-count">0 / 6</b></div>
@@ -47,7 +49,7 @@
     <!-- SHELL -->
     <div class="shell">
       <header class="bar">
-        <a class="brand compact" href="#" data-go="setup"><span class="mark" aria-hidden="true">✦</span></a>
+        <a class="brand compact" href="#" data-go="setup"><span class="holo-mini" data-model="octa" aria-hidden="true"></span></a>
         <div class="crumb"><span id="crumb-no">[ 01 / 06 ]</span><b id="crumb-title">Connect</b></div>
         <div class="bar-right">
           <span class="clock" id="clock" aria-hidden="true">--:--:--</span>
@@ -73,7 +75,7 @@
       <main class="host" id="host">
         <!-- 01 CONNECT -->
         <section class="view gate current" id="setup" data-no="01" data-title="Connect">
-          <div class="radar" aria-hidden="true"><i class="sweep"></i><i class="reticle"></i></div>
+          <div class="holo-stage xl" data-model="globe" aria-hidden="true"><i class="beam"></i><i class="ring"></i><i class="base"></i><i class="ring r2"></i><span class="holo-label">[ LINK · ORBIT ]</span></div>
           <div class="gate-card">
             <span class="hud-corners"></span>
             <div class="tag">[ 01 / 06 · LINK ]</div>
@@ -94,7 +96,7 @@
         <div id="flow" class="hidden">
           <!-- 02 SITUATION -->
           <section class="view step" id="s-situation" data-no="02" data-title="Situation">
-            <header class="view-head"><div class="tag">[ 02 / 06 ]</div><h2>Describe a situation</h2><p class="hint">Plain words. No dataset needed.</p></header>
+            <header class="view-head"><div class="vh-text"><div class="tag">[ 02 / 06 ]</div><h2>Describe a situation</h2><p class="hint">Plain words. No dataset needed.</p></div><div class="holo-stage" data-model="mind" aria-hidden="true"><i class="beam"></i><i class="ring"></i><i class="base"></i><span class="holo-label">[ COGNITION ]</span></div></header>
             <div class="composer panel">
               <span class="hud-corners"></span>
               <textarea id="situation" rows="3" placeholder="Predict which customers will churn next month so we can intervene."></textarea>
@@ -116,7 +118,7 @@
 
           <!-- 03 AUTOPILOT -->
           <section class="view step locked" id="s-auto" data-no="03" data-title="Autopilot">
-            <header class="view-head"><div class="tag">[ 03 / 06 ]</div><h2>Autopilot</h2><p class="hint">Approve once. It designs, generates, trains, reviews and streams.</p></header>
+            <header class="view-head"><div class="vh-text"><div class="tag">[ 03 / 06 ]</div><h2>Autopilot</h2><p class="hint">Approve once. It designs, generates, trains, reviews and streams.</p></div><div class="holo-stage" data-model="gyro" aria-hidden="true"><i class="beam"></i><i class="ring"></i><i class="base"></i><span class="holo-label">[ GUIDANCE ]</span></div></header>
             <div class="panel">
               <span class="hud-corners"></span>
               <div class="field-tag">algorithms</div>
@@ -151,7 +153,7 @@
 
           <!-- 04 REFINE -->
           <section class="view step locked" id="s-refine" data-no="04" data-title="Refine">
-            <header class="view-head"><div class="tag">[ 04 / 06 ]</div><h2>Bounded refinement</h2><p class="hint">Declared strategies on an untouched eval split. Best one kept.</p></header>
+            <header class="view-head"><div class="vh-text"><div class="tag">[ 04 / 06 ]</div><h2>Bounded refinement</h2><p class="hint">Declared strategies on an untouched eval split. Best one kept.</p></div><div class="holo-stage" data-model="crystal" aria-hidden="true"><i class="beam"></i><i class="ring"></i><i class="base"></i><span class="holo-label">[ LATTICE ]</span></div></header>
             <div class="panel row-panel">
               <span class="hud-corners"></span>
               <div id="refine-from" class="plan-line"></div>
@@ -162,7 +164,7 @@
 
           <!-- 05 STREAM -->
           <section class="view step locked" id="s-stream" data-no="05" data-title="Stream">
-            <header class="view-head"><div class="tag">[ 05 / 06 ]</div><h2>Stream simulation</h2><p class="hint">Replay the best model through an imperfect stream.</p></header>
+            <header class="view-head"><div class="vh-text"><div class="tag">[ 05 / 06 ]</div><h2>Stream simulation</h2><p class="hint">Replay the best model through an imperfect stream.</p></div><div class="holo-stage" data-model="wave" aria-hidden="true"><i class="beam"></i><i class="ring"></i><i class="base"></i><span class="holo-label">[ SIGNAL ]</span></div></header>
             <div class="panel row-panel">
               <span class="hud-corners"></span>
               <label>scenario
@@ -181,7 +183,7 @@
 
           <!-- 06 REPORT -->
           <section class="view step locked" id="s-report" data-no="06" data-title="Report">
-            <header class="view-head"><div class="tag">[ 06 / 06 ]</div><h2>Cited report</h2><p class="hint">Everything in one bundle, with sources.</p></header>
+            <header class="view-head"><div class="vh-text"><div class="tag">[ 06 / 06 ]</div><h2>Cited report</h2><p class="hint">Everything in one bundle, with sources.</p></div><div class="holo-stage" data-model="tesseract" aria-hidden="true"><i class="beam"></i><i class="ring"></i><i class="base"></i><span class="holo-label">[ BUNDLE ]</span></div></header>
             <div class="panel row-panel">
               <span class="hud-corners"></span>
               <button id="report">Build report</button>
@@ -210,6 +212,7 @@
   <div id="notes" class="notes" aria-live="polite"></div>
   <div id="toast" class="toast hidden" role="alert"></div>
   <script src="app.js?v=6"></script>
-  <script src="ui.js?v=2"></script>
+  <script src="holo.js?v=1"></script>
+  <script src="ui.js?v=3"></script>
 </body>
 </html>
